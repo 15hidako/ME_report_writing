@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fixtureRecord } from './test-fixtures';
+import { fixtureRecord, withHpAgeChecked } from './test-fixtures';
 import type { VisitRecord } from './types';
 
 const STORAGE_KEY = 'me-report-writer/visits/v1';
@@ -152,12 +152,12 @@ describe('入力画面のプロフィールURLからの補完', () => {
 
 describe('履歴画面の店舗情報の取得', () => {
   it('取得が必要な回答がなければボタンを出さない', async () => {
-    await start([fixtureRecord()]);
+    await start([withHpAgeChecked(fixtureRecord())]);
     expect(document.getElementById('identity-lookup')).toBeNull();
   });
 
   it('プロンプトをコピーし、返答を確認してから空欄を保存する', async () => {
-    await start([record(1), urlOnly(2)]);
+    await start([withHpAgeChecked(record(1)), urlOnly(2)]);
     button('店舗情報を取得(1)').click();
     const dialog = document.querySelector<HTMLDialogElement>('dialog.identity-lookup-dialog')!;
     expect(dialog.open).toBe(true);
@@ -175,7 +175,7 @@ describe('履歴画面の店舗情報の取得', () => {
 
     act('apply').click();
     expect(document.querySelector('.identity-lookup-dialog')).toBeNull();
-    expect(records()[0]).toEqual(record(1));
+    expect(records()[0]).toEqual(withHpAgeChecked(record(1)));
     expect(records()[1]?.basic).toMatchObject({
       shopName: '月のスパ', shopUrl: 'https://shop.example/', therapistName: 'あや', therapistXUrl: '',
       identityLookup: { sourceUrl: PROFILE, filled: ['shopName', 'shopUrl', 'therapistName'] },

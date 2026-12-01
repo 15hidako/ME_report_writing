@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fixtureRecord } from './test-fixtures';
+import { fixtureRecord, withHpAgeChecked } from './test-fixtures';
 import type { VisitRecord } from './types';
 
 // happy-dom には canvas の描画がない。サムネタブの入力欄を確かめられるよう、描画だけを差し替える
@@ -1097,6 +1097,52 @@ describe('ボードで選んだ販売型', () => {
     document.querySelector<HTMLButtonElement>('#layout-chips .chip[data-layout="summary"]')!.click();
     choose(plain.id);
     expect(layout()).toBe('summary');
+  });
+
+  it('サムネタブでは、プロフィールから取得したHP年齢を欄に入れ、配色を選ぶ', async () => {
+    const record = withHpAgeChecked(fixtureRecord({ id: 'fetched', seriesNo: 1 }), 28);
+    withAngles({ [record.id]: 'therapist' });
+    await start([record]);
+    button('サムネ').click();
+    expect((document.getElementById('t-hp-age') as HTMLInputElement).value).toBe('28');
+    expect(document.querySelector('#palette-chips .chip.on')?.textContent).toBe('ナイトネオン');
+  });
+
+  it('サムネタブでは、販売型とHP年齢の欄に合う配色を選び、質問票の年齢は使わない', async () => {
+    const basic = fixtureRecord().basic;
+    const therapist = fixtureRecord({ id: 'therapist', seriesNo: 1, basic: { ...basic, age: 22, ageIsEstimate: false } });
+    const experience = fixtureRecord({ id: 'experience', seriesNo: 2 });
+    withAngles({ [therapist.id]: 'therapist', [experience.id]: 'experience' });
+    await start([therapist, experience]);
+    button('サムネ').click();
+    const palette = (): string | null | undefined => document.querySelector('#palette-chips .chip.on')?.textContent;
+    const select = document.getElementById('t-record') as HTMLSelectElement;
+    const choose = (id: string): void => {
+      select.value = id;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const hpAge = document.getElementById('t-hp-age') as HTMLInputElement;
+    const enterAge = (value: string): void => {
+      hpAge.value = value;
+      hpAge.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    expect(palette()).toBe('モノトーン');
+    // 質問票の22歳では選ばず、HP年齢が空なので今の配色を保つ
+    choose(therapist.id);
+    expect(hpAge.value).toBe('');
+    expect(palette()).toBe('モノトーン');
+    enterAge('25');
+    expect(palette()).toBe('ディープブルー');
+    enterAge('26');
+    expect(palette()).toBe('ナイトネオン');
+    enterAge('30');
+    expect(palette()).toBe('ナイトネオン');
+    enterAge('31');
+    expect(palette()).toBe('ワインレッド');
+    // 回答を選び直すとHP年齢の欄は空に戻る
+    choose(experience.id);
+    expect(hpAge.value).toBe('');
+    expect(palette()).toBe('モノトーン');
   });
 });
 

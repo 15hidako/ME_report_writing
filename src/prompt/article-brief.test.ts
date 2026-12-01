@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureRecord } from '../test-fixtures';
+import { fixtureRecord, withHpAgeChecked } from '../test-fixtures';
 import type { VisitRecord } from '../types';
 import { buildArticleBrief, buildArticlePrompt } from './article-prompt';
 import { BRIEF_LABELS } from './brief-labels';
@@ -8,9 +8,9 @@ import { buildMarkupBrief, buildMarkupPrompt } from './markup-prompt';
 import { articleSkill, markupSkill } from './skill-files';
 
 const DIR = 'C:\\repo\\data\\articles';
-const base = fixtureRecord({ id: 'rec-1', seriesNo: 5 });
-const first = fixtureRecord({ id: 'first', seriesNo: 1, postedUrl: 'https://wakust.com/u/1/' });
-const revisit = fixtureRecord({ id: 'rec-2', seriesNo: 6, revisitOf: 'first' });
+const base = withHpAgeChecked(fixtureRecord({ id: 'rec-1', seriesNo: 5 }));
+const first = withHpAgeChecked(fixtureRecord({ id: 'first', seriesNo: 1, postedUrl: 'https://wakust.com/u/1/' }));
+const revisit = withHpAgeChecked(fixtureRecord({ id: 'rec-2', seriesNo: 6, revisitOf: 'first' }));
 /** 店名が空でプロフィールURLがあると、店舗情報の確認が付く */
 const lookup = fixtureRecord({ id: 'rec-3', seriesNo: 7, basic: { ...base.basic, shopName: '' } });
 const records = [base, first, revisit, lookup];

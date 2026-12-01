@@ -34,6 +34,23 @@ export const PALETTES: readonly Palette[] = [
   { name: 'モノトーン', bgFrom: '#101010', bgTo: '#2e2e2e', accent: '#e8c66a', text: '#ffffff' },
 ];
 
+/**
+ * 記事の型とHP表記の年齢から、優先して選ぶ配色の番号を返す(2026-12-01 本人指示)。
+ * 概要型(体験内容起点)はモノトーン。名前公開型(セラピスト起点)は25歳以下ブルー、26〜30歳ネオン、31歳以上レッド。
+ * 名前公開型で年齢が分からなければ null を返し、今の配色を保つ。
+ */
+export function preferredPaletteIndex(layout: ThumbnailLayout, hpAge: number | null): number | null {
+  const name = layout === 'summary' ? 'モノトーン'
+    : hpAge === null ? null
+    : hpAge <= 25 ? 'ディープブルー'
+    : hpAge <= 30 ? 'ナイトネオン'
+    : 'ワインレッド';
+  if (name === null) return null;
+  const index = PALETTES.findIndex((palette) => palette.name === name);
+  if (index < 0) throw new Error(`配色「${name}」が見つかりません`);
+  return index;
+}
+
 // wakustのトップ画像は縦:横=2:3の横長。クリエイターガイドの「600✕900、1000✕1500」は縦✕横の表記で、
 // 記事ページの実画像は1024×683、一覧の表示枠は232×158だった。
 export const THUMB_W = 1500;

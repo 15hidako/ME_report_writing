@@ -1,5 +1,16 @@
 import type { VisitRecord } from './types';
 
+/** 今のプロフィールURLでHP年齢まで確かめ終え、店舗情報の取得が要らない記録にする */
+export function withHpAgeChecked(record: VisitRecord, hpAge: number | null = null): VisitRecord {
+  return {
+    ...record,
+    basic: {
+      ...record.basic,
+      identityLookup: { sourceUrl: record.basic.therapistProfileUrl, checkedAt: '2026-11-01T00:00:00.000Z', filled: [], hpAge },
+    },
+  };
+}
+
 export function fixtureRecord(overrides: Partial<VisitRecord> = {}): VisitRecord {
   return {
     id: 'test-id-1',

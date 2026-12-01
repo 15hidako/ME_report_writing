@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  brighten, coverCrop, fitLines, manualLineBreaks, mixHex, splitHonorific, THUMB_H, THUMB_W, toneWatermark, withAlpha, wrapText,
+  brighten, coverCrop, fitLines, manualLineBreaks, mixHex, PALETTES, preferredPaletteIndex, splitHonorific, THUMB_H, THUMB_W, toneWatermark, withAlpha, wrapText,
 } from './thumbnail';
 import type { BlockSpec } from './thumbnail';
 
@@ -13,6 +13,26 @@ describe('サムネイルの寸法', () => {
   it('wakustのトップ画像と同じ縦:横=2:3の横長で出力する', () => {
     expect(THUMB_H * 3).toBe(THUMB_W * 2);
     expect(THUMB_W).toBeGreaterThan(THUMB_H);
+  });
+});
+
+describe('preferredPaletteIndex', () => {
+  const nameOf = (index: number | null): string | null => (index === null ? null : PALETTES[index]!.name);
+
+  it('概要型(体験内容起点)は年齢にかかわらずモノトーン', () => {
+    expect(nameOf(preferredPaletteIndex('summary', null))).toBe('モノトーン');
+    expect(nameOf(preferredPaletteIndex('summary', 35))).toBe('モノトーン');
+  });
+
+  it('名前公開型(セラピスト起点)はHP表記の年齢で25歳以下ブルー・26〜30歳ネオン・31歳以上レッド', () => {
+    expect(nameOf(preferredPaletteIndex('names', 25))).toBe('ディープブルー');
+    expect(nameOf(preferredPaletteIndex('names', 26))).toBe('ナイトネオン');
+    expect(nameOf(preferredPaletteIndex('names', 30))).toBe('ナイトネオン');
+    expect(nameOf(preferredPaletteIndex('names', 31))).toBe('ワインレッド');
+  });
+
+  it('名前公開型で年齢が分からなければ選ばない', () => {
+    expect(preferredPaletteIndex('names', null)).toBeNull();
   });
 });
 

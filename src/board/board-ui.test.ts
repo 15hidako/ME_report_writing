@@ -1166,7 +1166,7 @@ describe('記事と一緒に保存された店舗情報', () => {
 
   it('反映済みの記録はファイルを読み直しても変えない', async () => {
     const record = pending();
-    const done = { ...record, basic: { ...record.basic, therapistName: '手入力', shopUrl: 'https://anehime.net', identityLookup: { sourceUrl: profileUrl, checkedAt: '2026-12-01T00:00:00.000Z', filled: [] } } };
+    const done = { ...record, basic: { ...record.basic, therapistName: '手入力', shopUrl: 'https://anehime.net', identityLookup: { sourceUrl: profileUrl, checkedAt: '2026-12-01T00:00:00.000Z', filled: [], hpAge: null } } };
     local.fetchLookupFiles.mockResolvedValue([lookupFile(record, {})]);
     await start([done]);
     await settle();
