@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureRecord, withHpAgeChecked } from '../test-fixtures';
+import { fixtureRecord } from '../test-fixtures';
 import { buildCatalogPrompt, buildMatomePrompt, buildRevisitPrompt, buildSinglePrompt } from './build-prompt';
 import { prefectureTag, publicSpecSummary, serializeRecord, specSummary, tagCandidates } from './serialize';
 
@@ -513,7 +513,7 @@ describe('記事プロンプトでの店舗情報の確認', () => {
   });
 
   it('店舗情報がそろっていれば指示しない', () => {
-    const p = buildSinglePrompt(withHpAgeChecked(fixtureRecord()));
+    const p = buildSinglePrompt(fixtureRecord());
     expect(p).not.toContain('店舗情報の確認');
     expect(p).toContain('この4ブロックを順に');
   });
