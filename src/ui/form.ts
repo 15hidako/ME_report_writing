@@ -1,4 +1,4 @@
-import type { BookingMethod, CupImpression, IdentityLookup, RepeatIntent, RoomType, SpeechTopic, TimeSlot, VisitOption, VisitRecord } from '../types';
+import type { BookingMethod, CupImpression, IdentityLookup, OptionVariant, RepeatIntent, RoomType, SpeechTopic, TimeSlot, VisitOption, VisitRecord } from '../types';
 import {
   BODY_LABELS, CUP_IMPRESSION_LABELS, FLOW_PHASES, GENRE_LABELS,
   RATING_LABELS, SPEC_NOTE_LABELS,
@@ -6,9 +6,9 @@ import {
 import { localDate } from '../date';
 import { chipGroup, chipValues, esc, starValue, starWidget } from './widgets';
 import { renderDownsideSuggestions, renderFlowChecks, renderNoteSuggestions, renderPhaseNoteSuggestions } from './questionnaire-candidates';
-import { MAX_OPTIONS, OPTION_TYPE_LABELS } from '../options';
+import { MAX_OPTION_VARIANTS, MAX_OPTIONS, OPTION_TYPE_LABELS } from '../options';
 import { renderVoiceFields } from './voice-patterns';
-import { FormValidationError, validateVisitForm, feeValue, optionCountValue } from '../form-validation';
+import { FormValidationError, validateVisitForm, feeValue, optionCountValue, optionVariantsValue } from '../form-validation';
 import { boardLinkHtml } from '../links';
 
 const COURSE_TIMES = [70, 80, 90, 100, 110, 120].map((minutes) => `${minutes}分`);
@@ -82,21 +82,60 @@ function optionItem(index: number, option?: VisitOption): string {
   const custom = type !== '' && !Object.hasOwn(OPTION_TYPE_LABELS, type);
   return `<fieldset class="option-item" data-option-index="${index}">
     <legend>${label}</legend>
-    <label class="field"><span>${label} 種類</span><select name="optionType_${index}">
+    <label class="field"><span>${label} タイプ</span><select name="optionType_${index}">
       <option value="" ${type === '' ? 'selected' : ''}>未選択</option>
       ${Object.entries(OPTION_TYPE_LABELS).map(([value, text]) => `<option value="${value}" ${type === value ? 'selected' : ''}>${text}</option>`).join('')}
-      ${custom ? `<option value="${esc(type)}" selected>${esc(type)}（保存済みの種類）</option>` : ''}
+      ${custom ? `<option value="${esc(type)}" selected>${esc(type)}（保存済みのタイプ）</option>` : ''}
     </select></label>
-    ${input(`optionDetail_${index}`, `${label} 種類詳細`, option?.detail ?? '', '衣装の内容、追加内容など')}
-    ${feeInput(`optionPrice_${index}`, `${label} 価格`, option?.price)}
+    ${variantSelect(index, option?.variants?.length)}
+    <fieldset class="option-single">
+      ${textarea(`optionDetail_${index}`, `${label} 内容`, option?.detail ?? '', '衣装の内容、追加内容など')}
+      ${feeInput(`optionPrice_${index}`, `${label} 価格`, option?.price)}
+    </fieldset>
+    <div class="option-variants">${option?.variants?.map((variant, k) => variantRow(index, k, variant)).join('') ?? ''}</div>
   </fieldset>`;
+}
+
+function variantRow(index: number, k: number, variant?: OptionVariant): string {
+  return `<fieldset class="option-variant" data-variant-index="${k}">
+    <label class="field"><span>種類${k + 1}</span>
+      <input name="optionVariantDetail_${index}_${k}" type="text" value="${esc(variant?.detail ?? '')}" placeholder="内容" /></label>
+    <label class="field"><span>料金</span>
+      <input name="optionVariantPrice_${index}_${k}" type="text" value="${esc(variant?.price ?? '')}" placeholder="2000〜4000円" /></label>
+  </fieldset>`;
+}
+
+/** 種類数を選ぶと種類ごとの内容・料金欄に切り替え、未確認ならタイプ全体の内容・価格欄に戻す */
+function syncVariants(item: HTMLElement): void {
+  const index = Number(item.dataset.optionIndex);
+  const select = item.querySelector<HTMLSelectElement>(`select[name="optionVariants_${index}"]`);
+  const single = item.querySelector<HTMLFieldSetElement>('.option-single');
+  const rows = item.querySelector<HTMLElement>('.option-variants');
+  if (select === null || single === null || rows === null) throw new Error('オプションの種類欄が見つかりません');
+  const active = select.value === '' ? 0 : Number(select.value);
+  single.hidden = active > 0;
+  single.disabled = active > 0;
+  for (let k = rows.children.length; k < active; k++) rows.insertAdjacentHTML('beforeend', variantRow(index, k));
+  for (const row of rows.querySelectorAll<HTMLFieldSetElement>('[data-variant-index]')) {
+    const hidden = Number(row.dataset.variantIndex) >= active;
+    row.hidden = hidden;
+    row.disabled = hidden;
+  }
+}
+
+function variantSelect(index: number, variants: number | undefined): string {
+  const selected = variants === undefined ? '' : String(variants);
+  return `<label class="field"><span>オプション${index + 1} 種類数</span><select name="optionVariants_${index}">
+    <option value="" ${selected === '' ? 'selected' : ''}>未確認</option>
+    ${Array.from({ length: MAX_OPTION_VARIANTS }, (_, i) => String(i + 1)).map((n) => `<option value="${n}" ${selected === n ? 'selected' : ''}>${n}種類</option>`).join('')}
+  </select></label>`;
 }
 
 function optionFields(options: readonly VisitOption[] | undefined, legacy: string): string {
   const count = options === undefined ? '' : String(options.length);
   return `<label class="field"><span>オプションのタイプ数</span><select name="optionCount" aria-controls="option-fields">
     <option value="" ${count === '' ? 'selected' : ''}>未確認</option>
-    ${Array.from({ length: MAX_OPTIONS + 1 }, (_, index) => `<option value="${index}" ${count === String(index) ? 'selected' : ''}>${index === 0 ? '0種類（なし）' : `${index}種類`}</option>`).join('')}
+    ${Array.from({ length: MAX_OPTIONS + 1 }, (_, index) => `<option value="${index}" ${count === String(index) ? 'selected' : ''}>${index === 0 ? '0タイプ（なし）' : `${index}タイプ`}</option>`).join('')}
   </select></label>
   <div id="option-fields">${options?.map((option, index) => optionItem(index, option)).join('') ?? ''}</div>
   <p class="field-hint" id="option-count-status" role="status" aria-live="polite"></p>
@@ -106,9 +145,9 @@ function optionFields(options: readonly VisitOption[] | undefined, legacy: strin
   </details>`}`;
 }
 
-function textarea(name: string, label: string, value = '', placeholder = '', required = false): string {
+function textarea(name: string, label: string, value = '', placeholder = '', required = false, rows = 2): string {
   return `<label class="field"><span>${label}${required ? '<small class="required-mark">必須</small>' : ''}</span>
-    <textarea name="${name}" rows="2"${required ? ' required' : ''} placeholder="${esc(placeholder)}">${esc(value)}</textarea></label>`;
+    <textarea name="${name}" rows="${rows}"${required ? ' required' : ''} placeholder="${esc(placeholder)}">${esc(value)}</textarea></label>`;
 }
 
 /** 質問票フォームのHTMLを生成。existing=編集、prefill=再訪の事前入力 */
@@ -121,7 +160,7 @@ export function renderForm(record: VisitRecord | null, revisitOf: VisitRecord | 
     .map((k) => `<div class="rating-row">
       <span class="rating-label">${RATING_LABELS[k]}</span>
       ${starWidget(k, record?.ratings[k].stars ?? 3)}
-      <input name="note_${k}" aria-label="${RATING_LABELS[k]}の評価理由" placeholder="★の理由を一言" value="${esc(record?.ratings[k].note ?? '')}" />
+      <textarea name="note_${k}" rows="2" aria-label="${RATING_LABELS[k]}の評価理由" placeholder="★の理由">${esc(record?.ratings[k].note ?? '')}</textarea>
       ${renderNoteSuggestions(k)}
     </div>`).join('');
 
@@ -132,7 +171,7 @@ export function renderForm(record: VisitRecord | null, revisitOf: VisitRecord | 
       return `<div class="phase">
         <h4>${def.label}</h4>
         ${renderFlowChecks(k, sel)}
-        <input name="flownote_${k}" aria-label="${def.label}のハイライトメモ" placeholder="ハイライトメモ(任意)" value="${esc(record?.flow[k].note ?? '')}" />
+        <textarea name="flownote_${k}" rows="2" aria-label="${def.label}のハイライトメモ" placeholder="ハイライトメモ(任意)">${esc(record?.flow[k].note ?? '')}</textarea>
         ${renderPhaseNoteSuggestions(k)}
       </div>`;
     }).join('');
@@ -195,8 +234,8 @@ export function renderForm(record: VisitRecord | null, revisitOf: VisitRecord | 
   <details class="sec" open>
     <summary>D. 施術フロー</summary>
     ${flowRows}
-    ${textarea('bestMoment', '一番良かった瞬間', record?.flow.bestMoment ?? '', '1〜2文で', true)}
-    ${textarea('downside', '残念ポイント(正直に・任意)', record?.flow.downside ?? '')}
+    ${textarea('bestMoment', '一番良かった瞬間', record?.flow.bestMoment ?? '', '1〜2文で', true, 4)}
+    ${textarea('downside', '残念ポイント(正直に・任意)', record?.flow.downside ?? '', '', false, 4)}
     ${renderDownsideSuggestions()}
   </details>
 
@@ -281,15 +320,18 @@ export function bindOptionFields(root: HTMLElement, onChange: () => void): void 
       const hidden = Number(fieldset.dataset.optionIndex) >= active;
       fieldset.hidden = hidden;
       fieldset.disabled = hidden;
+      syncVariants(fieldset);
     }
   };
   sync();
   root.addEventListener('change', (event) => {
     if (event.target === count) {
       sync();
-      status.textContent = count.value === '' ? 'オプションのタイプ数は未確認です。' : `${count.value}種類の入力欄を表示しています。`;
+      status.textContent = count.value === '' ? 'オプションのタイプ数は未確認です。' : `${count.value}タイプの入力欄を表示しています。`;
       onChange();
     } else if (event.target instanceof HTMLSelectElement && fields.contains(event.target)) {
+      const item = event.target.closest<HTMLElement>('[data-option-index]');
+      if (item !== null && event.target.name.startsWith('optionVariants_')) syncVariants(item);
       onChange();
     }
   });
@@ -349,11 +391,18 @@ export function collectRecord(
   const cupImpression = (chipValues(formRoot, 'cupImpression')[0] ?? null) as CupImpression | null;
   const repeatIntent = (chipValues(formRoot, 'repeatIntent')[0] ?? 'unsure') as RepeatIntent;
   const optionCount = optionCountValue(val(form, 'optionCount'));
-  const options = optionCount === undefined ? undefined : Array.from({ length: optionCount }, (_, index) => ({
-    type: val(form, `optionType_${index}`),
-    detail: val(form, `optionDetail_${index}`),
-    price: feeValue(form, `optionPrice_${index}`, `オプション${index + 1}の価格`),
-  }));
+  const options = optionCount === undefined ? undefined : Array.from({ length: optionCount }, (_, index): VisitOption => {
+    const type = val(form, `optionType_${index}`);
+    const variantCount = optionVariantsValue(val(form, `optionVariants_${index}`), index);
+    if (variantCount === undefined) {
+      return { type, detail: val(form, `optionDetail_${index}`), price: feeValue(form, `optionPrice_${index}`, `オプション${index + 1}の価格`) };
+    }
+    const variants = Array.from({ length: variantCount }, (_, k): OptionVariant => ({
+      detail: val(form, `optionVariantDetail_${index}_${k}`),
+      price: val(form, `optionVariantPrice_${index}_${k}`),
+    }));
+    return { type, detail: '', variants, price: null };
+  });
 
   return {
     id: base.id,

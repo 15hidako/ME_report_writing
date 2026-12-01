@@ -4,9 +4,9 @@ import * as form from './ui/form';
 import { serializeRecord } from './prompt/serialize';
 import { VisitStore } from './storage';
 import { fixtureRecord, MemoryStore } from './test-fixtures';
-import type { VisitRecord } from './types';
+import type { VisitOption, VisitRecord } from './types';
 
-type Option = { type: string; detail: string; price: number | null };
+type Option = VisitOption;
 
 const base = {
   id: 'test-id-1', seriesNo: 1, createdAt: '2026-07-01T10:00:00.000Z',
@@ -178,6 +178,8 @@ describe('オプション種類の保存と出力', () => {
     ['詳細が欠落', [{ type: 'costume', price: null }]],
     ['金額が文字列', [{ type: 'costume', detail: '', price: '4000' }]],
     ['負の金額', [{ type: 'costume', detail: '', price: -1 }]],
+    ['種類が空配列', [{ type: 'costume', detail: '', variants: [], price: null }]],
+    ['種類の料金が数値', [{ type: 'costume', detail: '', variants: [{ detail: 'A', price: 3000 }], price: null }]],
     ['小数の金額', [{ type: 'costume', detail: '', price: 0.5 }]],
     ['安全な整数の上限超過', [{ type: 'costume', detail: '', price: Number.MAX_SAFE_INTEGER + 1 }]],
     ['上限を超える11件', Array.from({ length: 11 }, () => ({ type: 'costume', detail: '', price: null }))],
@@ -207,5 +209,63 @@ describe('オプション種類の保存と出力', () => {
     expect(text).toMatch(/4,?000円/);
     expect(text).toContain('0円');
     expect(text).toContain(original.basic.optionChosen);
+  });
+
+  it('種類ごとの内容と料金を出し、数字だけの料金は円表記にする', () => {
+    const text = serializeRecord(withOptions([
+      { type: 'costume', detail: '', variants: [
+        { detail: 'セーラー', price: '3000' },
+        { detail: 'ナース', price: '2000〜4000円' },
+        { detail: '', price: '' },
+      ], price: null },
+      { type: 'powder', detail: '', price: null },
+    ]));
+    expect(text).toContain('衣装変更（3種類）: セーラー 3,000円／ナース 2000〜4000円／種類3 料金未確認');
+    expect(text).toContain('パウダー: 価格未確認');
+  });
+});
+
+describe('オプションの種類ごとの入力', () => {
+  it('種類数を選ぶと種類ごとの内容・料金欄に切り替え、未確認に戻すと元の欄に戻る', () => {
+    const root = show(withOptions(undefined));
+    form.bindOptionFields(root, () => {});
+    change(root, 'optionCount', '1');
+    const single = root.querySelector<HTMLFieldSetElement>('.option-single')!;
+    const rows = (): string[] => [...root.querySelectorAll<HTMLFieldSetElement>('[data-variant-index]')]
+      .filter((row) => !row.hidden).map((row) => row.dataset.variantIndex!);
+
+    expect(single.hidden).toBe(false);
+    change(root, 'optionVariants_0', '3');
+    expect(single.hidden).toBe(true);
+    expect(single.disabled).toBe(true);
+    expect(rows()).toEqual(['0', '1', '2']);
+    change(root, 'optionVariants_0', '');
+    expect(single.hidden).toBe(false);
+    expect(rows()).toEqual([]);
+  });
+
+  it('種類ごとの自由記述の料金を保存し、再編集で戻す', () => {
+    const root = show(withOptions(undefined));
+    form.bindOptionFields(root, () => {});
+    change(root, 'optionCount', '1');
+    change(root, 'optionType_0', 'costume');
+    change(root, 'optionVariants_0', '2');
+    control(root, 'optionPrice_0').value = 'abc';
+    control(root, 'optionVariantDetail_0_0').value = 'セーラー';
+    control(root, 'optionVariantPrice_0_0').value = '2000〜4000円';
+    control(root, 'optionVariantDetail_0_1').value = 'ナース';
+    control(root, 'optionVariantPrice_0_1').value = '3000';
+
+    const record = form.collectRecord(root, base);
+    expect(record.basic.options).toEqual([{ type: 'costume', detail: '', price: null, variants: [
+      { detail: 'セーラー', price: '2000〜4000円' },
+      { detail: 'ナース', price: '3000' },
+    ] }]);
+
+    const again = show(record);
+    form.bindOptionFields(again, () => {});
+    expect(control(again, 'optionVariants_0').value).toBe('2');
+    expect(again.querySelector<HTMLFieldSetElement>('.option-single')!.hidden).toBe(true);
+    expect(control(again, 'optionVariantPrice_0_0').value).toBe('2000〜4000円');
   });
 });

@@ -34,7 +34,7 @@ function candidate(root: HTMLElement, id: string, within?: string): HTMLButtonEl
 }
 
 function note(root: HTMLElement, key: string): HTMLInputElement {
-  const input = root.querySelector<HTMLInputElement>(`input[name="note_${key}"]`);
+  const input = root.querySelector<HTMLInputElement>(`textarea[name="note_${key}"]`);
   expect(input).not.toBeNull();
   return input!;
 }
@@ -197,8 +197,8 @@ describe('次の既存欄へ採用する58語', () => {
   it('段階メモ候補は押した段階のメモだけへ入り、段階チップは同じ段階で保存される', () => {
     const root = mount();
     completeRequired(root);
-    const meeting = root.querySelector<HTMLInputElement>('input[name="flownote_meeting"]')!;
-    const after = root.querySelector<HTMLInputElement>('input[name="flownote_after"]')!;
+    const meeting = root.querySelector<HTMLInputElement>('textarea[name="flownote_meeting"]')!;
+    const after = root.querySelector<HTMLInputElement>('textarea[name="flownote_after"]')!;
     meeting.value = '対面時の感想';
     bindNoteSuggestions(root);
     bindChips(root, vi.fn());
@@ -448,7 +448,7 @@ describe('Dの段階別候補', () => {
 });
 
 it.each([
-  { id: 'conversation_style_03', selector: 'input[name="note_service"]', phrase: '話しやすかった' },
+  { id: 'conversation_style_03', selector: 'textarea[name="note_service"]', phrase: '話しやすかった' },
   { id: 'value_03', selector: 'textarea[name="downside"]', phrase: '内容に対して割高に感じた' },
 ])('候補 $id の追記だけでも新規入力への切替前に破棄確認する', async ({ id, selector, phrase }) => {
   vi.resetModules();

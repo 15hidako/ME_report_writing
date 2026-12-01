@@ -8,6 +8,11 @@ function input(name: string, label: string, value: string): string {
     <input name="${esc(name)}" type="text" value="${esc(value)}" /></label>`;
 }
 
+function textarea(name: string, label: string, value: string): string {
+  return `<label class="field"><span>${esc(label)}</span>
+    <textarea name="${esc(name)}" rows="2">${esc(value)}</textarea></label>`;
+}
+
 function suggestions(target: string, targetLabel: string, phrases: readonly string[]): string {
   return `<details class="candidate-details">
     <summary>表現の候補（${phrases.length}）</summary>
@@ -27,12 +32,12 @@ export function renderVoiceFields(voice: Voice | undefined): string {
     <details class="candidate-details" ${hasSpeech ? 'open' : ''}>
       <summary>覚えているセリフ（任意）</summary>
       <p>実際の言葉を覚えている場合だけ入力します。</p>
-      ${input('herLine1', '彼女のセリフ 1', voice?.herLines[0] ?? '')}
-      ${input('herLine2', '彼女のセリフ 2', voice?.herLines[1] ?? '')}
-      ${input('herLine3', '彼女のセリフ 3', voice?.herLines[2] ?? '')}
+      ${textarea('herLine1', '彼女のセリフ 1', voice?.herLines[0] ?? '')}
+      ${textarea('herLine2', '彼女のセリフ 2', voice?.herLines[1] ?? '')}
+      ${textarea('herLine3', '彼女のセリフ 3', voice?.herLines[2] ?? '')}
     </details>
-    ${input('inner1', '心の声・ツッコミ 1', voice?.innerVoice[0] ?? '')}
-    ${input('inner2', '心の声・ツッコミ 2', voice?.innerVoice[1] ?? '')}
+    ${textarea('inner1', '心の声・ツッコミ 1', voice?.innerVoice[0] ?? '')}
+    ${textarea('inner2', '心の声・ツッコミ 2', voice?.innerVoice[1] ?? '')}
     ${suggestions('inner1', '心の声', INNER_VOICE_SUGGESTIONS)}
     ${input('titleHook', 'タイトル用フック一言', voice?.titleHook ?? '')}
     ${suggestions('titleHook', 'タイトル用フック', TITLE_HOOK_SUGGESTIONS)}

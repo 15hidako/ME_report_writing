@@ -187,6 +187,19 @@
             "properties": {
               "type": { "type": "string" },
               "detail": { "type": "string" },
+              "variants": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                  "type": "object",
+                  "required": ["detail", "price"],
+                  "properties": {
+                    "detail": { "type": "string" },
+                    "price": { "type": "string" }
+                  }
+                }
+              },
               "price": { "$ref": "#/$defs/fee" }
             }
           }

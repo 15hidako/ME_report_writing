@@ -47,7 +47,15 @@ export interface Phase {
 export interface VisitOption {
   readonly type: string;
   readonly detail: string;
+  /** 同じタイプ内の種類ごとの内容と料金。あるときは上の detail と price を使わない。種類数が未確認なら省略 */
+  readonly variants?: readonly OptionVariant[];
   readonly price: number | null;
+}
+
+/** オプション内の1種類。料金は「3000」「2000〜4000円」など自由に書く */
+export interface OptionVariant {
+  readonly detail: string;
+  readonly price: string;
 }
 
 export type IdentityField = 'shopName' | 'shopUrl' | 'therapistName' | 'therapistXUrl';

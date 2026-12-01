@@ -1,4 +1,4 @@
-import { MAX_OPTIONS } from './options';
+import { MAX_OPTION_VARIANTS, MAX_OPTIONS } from './options';
 import { isHttpUrl } from './url';
 
 export interface FormIssue {
@@ -30,6 +30,15 @@ export function optionCountValue(value: string): number | undefined {
     throw new FormValidationError([{ field: 'optionCount', message: 'オプションのタイプ数を選び直してください' }]);
   }
   return count;
+}
+
+export function optionVariantsValue(value: string, index: number): number | undefined {
+  if (value === '') return undefined;
+  const variants = Number(value);
+  if (!/^\d+$/.test(value) || variants < 1 || variants > MAX_OPTION_VARIANTS) {
+    throw new FormValidationError([{ field: `optionVariants_${index}`, message: `オプション${index + 1}の種類数を選び直してください` }]);
+  }
+  return variants;
 }
 
 export function feeValue(form: HTMLFormElement, name: string, label: string): number | null {
@@ -79,7 +88,10 @@ export function validateVisitForm(form: HTMLFormElement): FormIssue[] {
     issues.push(...error.issues);
   }
   const fees: [string, string][] = [['courseFee', 'コース代'], ['optionFee', 'オプション代'], ['nominationFee', '指名料']];
-  for (let index = 0; index < (count ?? 0); index++) fees.push([`optionPrice_${index}`, `オプション${index + 1}の価格`]);
+  // 種類数を選んだタイプは種類ごとの自由記述の料金を使うため、数値の価格欄を検証しない
+  for (let index = 0; index < (count ?? 0); index++) {
+    if (value(`optionVariants_${index}`) === '') fees.push([`optionPrice_${index}`, `オプション${index + 1}の価格`]);
+  }
   for (const [name, label] of fees) {
     try {
       feeValue(form, name, label);

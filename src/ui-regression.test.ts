@@ -20,8 +20,8 @@ const button = (name: string): HTMLButtonElement => {
   return match;
 };
 
-const field = (name: string): HTMLInputElement | HTMLSelectElement => {
-  const control = document.querySelector<HTMLInputElement | HTMLSelectElement>(`input[name="${name}"], select[name="${name}"]`);
+const field = (name: string): HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement => {
+  const control = document.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(`input[name="${name}"], select[name="${name}"], textarea[name="${name}"]`);
   if (!control) throw new Error(`field not found: ${name}`);
   return control;
 };
@@ -157,6 +157,7 @@ describe('起動からの画面操作', () => {
     button('編集').click();
     expect(field('optionCount').value).toBe('1');
     expect(field('optionType_0').value).toBe('costume');
+    expect(field('optionVariants_0').value).toBe('');
     expect(field('optionDetail_0').value).toBe('衣装の詳細');
     expect(field('optionPrice_0').value).toBe('0');
     expect(button('出迎え・あいさつ').getAttribute('aria-pressed')).toBe('true');
