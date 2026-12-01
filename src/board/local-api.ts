@@ -143,11 +143,11 @@ export async function fetchArticlePart(draft: ArticleDraft, disclosure: NameDisc
 }
 
 /**
- * 素の文章を書き戻し、書いたあとの更新時刻を返す。
+ * 素の文章、またはマーカーを付け外ししたHTMLを書き戻し、書いたあとの更新時刻を返す。
  * baseModifiedAt は読んだときの更新時刻(ファイルがなかったときは 0)。ほかで書き換えられていれば断られる
  */
 export async function putArticlePart(
-  draft: ArticleDraft, disclosure: NameDisclosure, part: SourcePart, text: string, baseModifiedAt: number,
+  draft: ArticleDraft, disclosure: NameDisclosure, part: ArticlePart, text: string, baseModifiedAt: number,
 ): Promise<number> {
   const { modifiedAt } = await json(partPath(draft, disclosure, part), {
     method: 'PUT',

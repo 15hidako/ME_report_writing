@@ -770,8 +770,23 @@ describe('原稿を読む・直す', () => {
     await vi.waitFor(() => expect(editor().querySelector('.article-preview')).not.toBeNull());
     const frame = editor().querySelector<HTMLIFrameElement>('.article-preview')!;
     expect(frame.getAttribute('sandbox')).toBe('allow-same-origin');
-    expect(frame.srcdoc).toContain('<p>無料のHTML</p><div class="paywall">ここから有料</div><p>有料のHTML</p>');
+    expect(frame.srcdoc).toContain('<div data-part="freeHtml"><p>無料のHTML</p></div><div class="paywall">ここから有料</div><div data-part="paidHtml"><p>有料のHTML</p></div>');
+    expect(editor().querySelectorAll('.marker-tools [data-marker]')).toHaveLength(3);
     expect(editor().querySelector('.article-title')?.textContent).toBe('【蒲田】タイトル');
+  });
+
+  it('直した文章がまだHTMLに入っていなければ、仕上がりにマーカーの道具を出さない', async () => {
+    const record = fixtureRecord();
+    local.fetchDrafts.mockResolvedValue(draftWith(record, { ...SOURCE_TIMES, freeText: 20, freeHtml: 11, paidHtml: 11 }));
+    local.fetchArticlePart.mockImplementation(async (_draft: unknown, _disclosure: unknown, part: string) =>
+      ({ text: FILES[part] ?? '<p>HTML</p>', modifiedAt: 10 }));
+    await start([record]);
+    await vi.waitFor(() => expect(card(record.id).querySelector('[data-act="read"]')).not.toBeNull());
+    cardButton(record.id, '編集').click();
+    await vi.waitFor(() => expect(editor().open).toBe(true));
+    editorButton('仕上がり').click();
+    await vi.waitFor(() => expect(editor().querySelector('.article-preview')).not.toBeNull());
+    expect(editor().querySelector('.marker-tools')).toBeNull();
   });
 
   it('読むに戻すと、保存前の直した文章で見せる', async () => {

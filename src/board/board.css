@@ -668,3 +668,30 @@
 
 /* 仕上がり: マークアップ後のHTML。iframe の高さは中身に合わせ、スクロールは .article-body にまかせる */
 .article-preview { display: block; width: 100%; min-height: 200px; border: 0; border-radius: var(--r-control); background: #fff; }
+/* 仕上がりで選んだ文字に引くマーカー。色の名前の前に、引いたときの色を置く */
+.marker-tools { display: flex; gap: 2px; padding: 2px; border-radius: var(--r-card); background: var(--well); }
+.marker-tools button {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--r-control);
+  background-color: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.marker-tools button:hover { background-color: var(--sheet-hover); }
+.marker-tools button:disabled { opacity: 0.45; cursor: default; }
+.marker-tools [data-marker="yellow"]::before, .marker-tools [data-marker="orange"]::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: -1px;
+  background: var(--swatch);
+}
+.marker-tools [data-marker="yellow"] { --swatch: #ffe066; }
+.marker-tools [data-marker="orange"] { --swatch: #ffd8a8; }
+.marker-tools [data-marker="remove"] { color: var(--ink-faint); }
+.marker-tools [data-marker="remove"]:hover { color: var(--ink); }

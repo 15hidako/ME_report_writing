@@ -6,6 +6,7 @@ import { esc, toast } from '../ui/widgets';
 import { errText } from '../guards';
 import type { MarkupState } from './articles';
 import type { PartText } from './local-api';
+import { applyMarker, type MarkerAction } from './marker-edit';
 
 /**
  * 素の文章の記法(### 見出し、- 項目、空行で段落、段落内の改行)を読むための表示にする。
@@ -49,22 +50,27 @@ export function plainToReadingHtml(text: string): string {
 
 /** read: 素の文章を読む、edit: 直す、html: マークアップ後のHTMLを投稿したときの見た目で読む */
 export type EditorMode = 'read' | 'edit' | 'html';
-export type HtmlTexts = Readonly<Record<'freeHtml' | 'paidHtml', string>>;
+export const HTML_PARTS = ['freeHtml', 'paidHtml'] as const;
+export type HtmlPart = (typeof HTML_PARTS)[number];
+export type HtmlTexts = Readonly<Record<HtmlPart, string>>;
 
 const PREVIEW_STYLE = `
   html { color-scheme: light; }
   body { margin: 0; padding: 28px clamp(16px, 5vw, 36px); color: #222; background: #fff; font-family: 'Hiragino Sans', 'Yu Gothic UI', sans-serif; font-size: 16px; line-height: 1.9; }
   img { max-width: 100%; height: auto; }
   .paywall { display: flex; align-items: center; gap: 14px; margin: 44px 0; color: #888; font-size: 12px; font-weight: 600; }
-  .paywall::before, .paywall::after { content: ''; flex: 1; border-top: 1px solid #ccc; }`;
+  .paywall::before, .paywall::after { content: ''; flex: 1; border-top: 1px solid #ccc; }
+  ::selection { background: #b6d4fe; }`;
 
 /**
  * 投稿用HTMLを、ボードの見た目から切り離して読むための文書。
- * iframe は sandbox でスクリプトを止めるので、HTMLの中身はそのまま入れる
+ * iframe は sandbox でスクリプトを止めるので、HTMLの中身はそのまま入れる。
+ * 部分ごとの囲みは、選んだ範囲がどのファイルのどこかを当てるのに使う(marker-edit.ts)
  */
 export function previewDocument(html: HtmlTexts): string {
-  return `<!doctype html><html lang="ja"><head><meta charset="utf-8" /><style>${PREVIEW_STYLE}</style></head><body>${
-    html.freeHtml}<div class="paywall">ここから有料</div>${html.paidHtml}</body></html>`;
+  return `<!doctype html><html lang="ja"><head><meta charset="utf-8" /><style>${PREVIEW_STYLE}</style></head><body>`
+    + `<div data-part="freeHtml">${html.freeHtml}</div><div class="paywall">ここから有料</div><div data-part="paidHtml">${html.paidHtml}</div>`
+    + '</body></html>';
 }
 
 export type SourceTexts = Readonly<Record<SourcePart, string>>;
@@ -126,6 +132,25 @@ export interface EditorView {
   readonly hasHtml: boolean;
   /** 仕上がりで見せるHTML */
   readonly html: HtmlTexts;
+  /** 仕上がりの枠の高さ。描き直したときにスクロール位置を保つため、前の高さで組む */
+  readonly previewHeight: number | null;
+}
+
+const MARKER_BUTTONS: readonly { readonly action: MarkerAction; readonly label: string; readonly name: string }[] = [
+  { action: 'yellow', label: '黄', name: '黄のマーカーを引く' },
+  { action: 'orange', label: 'オレンジ', name: 'オレンジのマーカーを引く' },
+  { action: 'remove', label: '外す', name: 'マーカーを外す' },
+];
+
+/** マーカーを付け外しできるか。直した文章がHTMLに入っていないときに書くと、HTMLが新しくなって「マークアップ済み」に見えてしまう */
+export const canMark = (markup: MarkupState, dirty: boolean): boolean => markup === 'ready' && !dirty;
+
+/** 仕上がりで選んだ文字にマーカーを付け外しする道具 */
+function markerToolsHtml(view: EditorView): string {
+  if (view.mode !== 'html' || !canMark(view.markup, view.dirty)) return '';
+  const buttons = MARKER_BUTTONS.map(({ action, label, name }) => `
+    <button type="button" data-marker="${action}" aria-label="${name}"${view.saving ? ' disabled' : ''}>${label}</button>`).join('');
+  return `<div class="marker-tools" role="toolbar" aria-label="マーカー">${buttons}</div>`;
 }
 
 function bodyHtml(view: EditorView): string {
@@ -134,7 +159,8 @@ function bodyHtml(view: EditorView): string {
   // 題名は投稿画面でも本文の外にあるので、枠の外に出す
   return `
     <h2 class="article-title">${esc(view.texts.title.trim())}</h2>
-    <iframe class="article-preview" sandbox="allow-same-origin" title="マークアップ後の本文" srcdoc="${esc(previewDocument(view.html))}"></iframe>`;
+    <iframe class="article-preview" sandbox="allow-same-origin" title="マークアップ後の本文"${
+      view.previewHeight === null ? '' : ` style="height: ${view.previewHeight}px"`} srcdoc="${esc(previewDocument(view.html))}"></iframe>`;
 }
 
 export function articleEditorHtml(view: EditorView): string {
@@ -150,6 +176,7 @@ export function articleEditorHtml(view: EditorView): string {
       </header>
       <div class="article-body">${bodyHtml(view)}</div>
       <footer class="article-foot">
+        ${markerToolsHtml(view)}
         <span class="article-status" data-markup="${view.markup}">${view.dirty ? '保存していない変更があります' : MARKUP_LABELS[view.markup]}</span>
         <button type="button" data-act="save"${view.dirty && !view.saving ? '' : ' disabled'}>${view.saving ? '保存中…' : '保存'}</button>
         <button type="button" class="primary" data-act="markup"${view.saving ? ' disabled' : ''}>${
@@ -163,8 +190,8 @@ export interface EditorDeps {
   /** ある部分か。ボードが data/ を読み直すたびに変わる。ない部分は読まない */
   readonly exists: (part: ArticlePart) => boolean;
   readonly fetchPart: (part: ArticlePart) => Promise<PartText>;
-  /** 書いたあとの更新時刻を返す */
-  readonly savePart: (part: SourcePart, text: string, baseModifiedAt: number) => Promise<number>;
+  /** 書いたあとの更新時刻を返す。HTMLはマーカーの付け外しだけを書く */
+  readonly savePart: (part: SourcePart | HtmlPart, text: string, baseModifiedAt: number) => Promise<number>;
   /** いまのHTMLの状態。ボードが data/ を読み直すたびに変わる */
   readonly markup: () => MarkupState;
   /** 保存した文章のマークアップを Claude に頼む(プロンプトをコピーして Claude を開く) */
@@ -187,20 +214,21 @@ export async function openArticleEditor(dialog: HTMLDialogElement, deps: EditorD
   for (const part of SOURCE_PARTS) texts[part] = asShown(part, saved[part].text);
   let mode: EditorMode = 'read';
   let saving = false;
-  let html: HtmlTexts = { freeHtml: '', paidHtml: '' };
-  /** 表示の切り替えごとに進める。読み込みのあいだに切り替えたり閉じたりしたら、その結果は描かない */
+  const NO_FILE: PartText = { text: '', modifiedAt: 0 };
+  let htmlParts: Readonly<Record<HtmlPart, PartText>> = { freeHtml: NO_FILE, paidHtml: NO_FILE };
+  const html = (): HtmlTexts => ({ freeHtml: htmlParts.freeHtml.text, paidHtml: htmlParts.paidHtml.text });
+  let previewHeight: number | null = null;
+  /** 表示の切り替えやHTMLの書き込みごとに進める。読み込みのあいだに切り替えたり閉じたりしたら、その結果は使わない */
   let generation = 0;
-  const hasHtml = (): boolean => deps.exists('freeHtml') || deps.exists('paidHtml');
+  const hasHtml = (): boolean => HTML_PARTS.some((part) => deps.exists(part));
   /** 仕上がりは開くたびに読み直す。マークアップし直したHTMLをそのまま見られるように */
-  /** 読み直したHTMLが前と違えば true */
-  const loadHtml = async (): Promise<boolean> => {
-    const read = async (part: 'freeHtml' | 'paidHtml'): Promise<string> =>
-      deps.exists(part) ? (await deps.fetchPart(part)).text : '';
+  const loadHtml = async (): Promise<Record<HtmlPart, PartText>> => {
+    const read = async (part: HtmlPart): Promise<PartText> => (deps.exists(part) ? deps.fetchPart(part) : NO_FILE);
     const [freeHtml, paidHtml] = await Promise.all([read('freeHtml'), read('paidHtml')]);
-    const changedHtml = freeHtml !== html.freeHtml || paidHtml !== html.paidHtml;
-    html = { freeHtml, paidHtml };
-    return changedHtml;
+    return { freeHtml, paidHtml };
   };
+  const sameHtml = (next: Readonly<Record<HtmlPart, PartText>>): boolean =>
+    HTML_PARTS.every((part) => next[part].text === htmlParts[part].text && next[part].modifiedAt === htmlParts[part].modifiedAt);
 
   const changed = (part: SourcePart): boolean => texts[part] !== asShown(part, saved[part].text);
   const dirty = (): boolean => SOURCE_PARTS.some(changed);
@@ -208,14 +236,16 @@ export async function openArticleEditor(dialog: HTMLDialogElement, deps: EditorD
     const focused = (document.activeElement as HTMLElement | null)?.getAttribute('name');
     const scroll = dialog.querySelector('.article-body')?.scrollTop ?? 0;
     dialog.innerHTML = articleEditorHtml({
-      heading: deps.heading, mode, texts, dirty: dirty(), saving, markup: deps.markup(), hasHtml: hasHtml(), html,
+      heading: deps.heading, mode, texts, dirty: dirty(), saving, markup: deps.markup(), hasHtml: hasHtml(), html: html(), previewHeight,
     });
     fillFields(dialog, texts);
     const preview = dialog.querySelector<HTMLIFrameElement>('.article-preview');
     // 中身の高さに合わせ、スクロールは外側の .article-body にまかせる
     preview?.addEventListener('load', () => {
       const height = preview.contentDocument?.documentElement.scrollHeight;
-      if (height !== undefined) preview.style.height = `${height}px`;
+      if (height === undefined) return;
+      previewHeight = height;
+      preview.style.height = `${height}px`;
     }, { once: true });
     const body = dialog.querySelector('.article-body');
     if (body !== null) body.scrollTop = scroll;
@@ -266,6 +296,32 @@ export async function openArticleEditor(dialog: HTMLDialogElement, deps: EditorD
     }
   };
 
+  /** 仕上がりで選んだ範囲にマーカーを付け外しし、HTMLのファイルに書く */
+  const mark = async (action: MarkerAction): Promise<void> => {
+    if (saving || mode !== 'html' || !canMark(deps.markup(), dirty())) return;
+    const frame = dialog.querySelector<HTMLIFrameElement>('.article-preview');
+    const selection = frame?.contentDocument?.getSelection() ?? null;
+    if (selection === null || selection.rangeCount === 0) throw new Error('仕上がりの文章を選んでから押してください');
+    const range = selection.getRangeAt(0);
+    const start = range.startContainer;
+    const container = (start.nodeType === Node.ELEMENT_NODE ? start as Element : start.parentElement)?.closest<HTMLElement>('[data-part]');
+    const part = HTML_PARTS.find((item) => item === container?.dataset['part']);
+    if (container === null || container === undefined || part === undefined) throw new Error('仕上がりの文章を選んでから押してください');
+    const base = htmlParts[part];
+    const text = applyMarker(container, base.text, range, action);
+    generation += 1;
+    saving = true;
+    render();
+    try {
+      const modifiedAt = await deps.savePart(part, text, base.modifiedAt);
+      htmlParts = { ...htmlParts, [part]: { text, modifiedAt } };
+    } finally {
+      saving = false;
+      if (dialog.open) render();
+    }
+    deps.onSaved();
+  };
+
   const close = (): void => {
     if (saving) return;
     if (dirty() && !confirm('保存していない変更を破棄しますか?')) return;
@@ -291,11 +347,18 @@ export async function openArticleEditor(dialog: HTMLDialogElement, deps: EditorD
       if (mode === 'html') return;
       const current = ++generation;
       run(async () => {
-        await loadHtml();
+        const next = await loadHtml();
         if (current !== generation || !dialog.open) return;
+        htmlParts = next;
+        previewHeight = null;
         mode = 'html';
         render();
       });
+      return;
+    }
+    const marker = target.closest<HTMLElement>('button[data-marker]')?.dataset['marker'];
+    if (marker === 'yellow' || marker === 'orange' || marker === 'remove') {
+      run(() => mark(marker));
       return;
     }
     const act = target.closest<HTMLElement>('button[data-act]')?.dataset['act'];
@@ -362,12 +425,15 @@ export async function openArticleEditor(dialog: HTMLDialogElement, deps: EditorD
       if (mode === 'html') {
         const current = ++generation;
         run(async () => {
-          // ボードに戻るたびに呼ばれるので、HTMLが変わったときだけ描き直してスクロール位置を保つ
-          const changedHtml = await loadHtml();
+          // ボードに戻るたびに呼ばれるので、HTMLか道具の出し方が変わったときだけ描き直す
+          const next = await loadHtml();
           if (current !== generation || !dialog.open || mode !== 'html') return;
+          const changedHtml = !sameHtml(next);
+          htmlParts = next;
           if (!hasHtml()) mode = 'read';
           shownHtml = hasHtml();
-          if (changedHtml || mode !== 'html') render();
+          const toolsShown = dialog.querySelector('.marker-tools') !== null;
+          if (changedHtml || mode !== 'html' || toolsShown !== canMark(deps.markup(), dirty())) render();
           else renderFoot();
         });
       } else if (hasHtml() !== shownHtml) {

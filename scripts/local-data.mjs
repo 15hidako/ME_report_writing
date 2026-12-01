@@ -7,6 +7,7 @@ import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'nod
 import path from 'node:path';
 import os from 'node:os';
 import { ARTICLE_PARTS, LOOKUP_FILE, VARIANT_DIRS, isSourcePart, recordIdOfFolder } from '../src/prompt/article-files.ts';
+import { withoutMarkers } from '../src/prompt/markers.ts';
 import { recordBase, recordEdit } from './article-history.mjs';
 import { fileAnswers } from './file-answers.mjs';
 
@@ -176,15 +177,42 @@ async function modifiedAtOf(file) {
   }
 }
 
+/** ボードがHTMLへ書けるのは、マーカーの付け外しだけ */
+const MARKER_PARTS = new Set(['freeHtml', 'paidHtml']);
+
 /**
- * ボードで直した素の文章を書く。HTMLは Claude がマークアップで書くので、ボードからは書かせない。
+ * いまのHTMLと比べて、マーカーの付け外し以外の変更があれば断る
+ * @param {string} file
+ * @param {string} text
+ */
+async function assertMarkerOnly(file, text) {
+  let current;
+  try {
+    current = await readFile(file, 'utf8');
+  } catch (error) {
+    if (isMissing(error)) throw new HttpError(404, 'HTMLが見つかりません。ボードを読み込み直してください');
+    throw error;
+  }
+  let same;
+  try {
+    same = withoutMarkers(current) === withoutMarkers(text);
+  } catch (error) {
+    throw new HttpError(400, `HTMLのマーカーを読み取れません: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!same) throw new HttpError(400, 'ボードからHTMLに書けるのはマーカーの付け外しだけです');
+}
+
+/**
+ * ボードで直した素の文章を書く。HTMLは Claude がマークアップで書くので、ボードからはマーカーの付け外しだけを書かせる。
  * 読んだあとに Claude などが同じファイルを書き換えていれば、上書きせずに断る。
  * 保存の前後に、上書きされる文章(base)と直した文章(edit)を版フォルダの .history に残す(article-history.mjs)。
  * @param {number} baseModifiedAt 読んだときの更新時刻。ファイルがなかったときは 0
  * @returns {Promise<number>} 書いたあとの更新時刻
  */
 export async function writeArticlePart(dir, folderName, disclosure, partId, text, baseModifiedAt) {
-  if (!isSourcePart(partId)) throw new HttpError(400, 'ボードから書けるのは素の文章だけです');
+  const markerOnly = MARKER_PARTS.has(partId);
+  if (!isSourcePart(partId) && !markerOnly) throw new HttpError(400, 'ボードから書けるのは素の文章とマーカーだけです');
+  if (markerOnly && baseModifiedAt === 0) throw new HttpError(400, 'まだないHTMLはボードから書けません');
   const { variantDir, file, partFile } = articleFile(dir, folderName, disclosure, partId);
   if (writingArticles.has(file)) throw new HttpError(409, '同じ原稿を保存中です。保存が終わってから開き直してください');
   writingArticles.add(file);
@@ -200,9 +228,15 @@ export async function writeArticlePart(dir, folderName, disclosure, partId, text
     if ((await modifiedAtOf(file)) !== baseModifiedAt) {
       throw new HttpError(409, '開いたあとに原稿ファイルが書き換えられています。閉じて開き直してください');
     }
+    if (markerOnly) await assertMarkerOnly(file, text);
     await writeFile(temporary, text, { encoding: 'utf8', flag: 'wx' });
     if ((await modifiedAtOf(file)) !== baseModifiedAt) {
       throw new HttpError(409, '開いたあとに原稿ファイルが書き換えられています。閉じて開き直してください');
+    }
+    // 手直しの履歴は素の文章だけに残す(article-history.mjs)。マーカーはHTMLだけを書き換える
+    if (markerOnly) {
+      await rename(temporary, file);
+      return await modifiedAtOf(file);
     }
     // 上書きが決まってから base を残す。残せなければ保存もしない(生成時の文章を失わないため)
     await recordBase(variantDir, partFile, baseModifiedAt === 0 ? null : await readFile(file, 'utf8'));

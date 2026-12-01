@@ -171,7 +171,24 @@ describe('ボードで直した原稿の書き戻し', () => {
     expect(await readFile(file, 'utf8')).toBe('Claude が直した');
   });
 
-  it('HTMLと、まだない版のフォルダと、規則に合わない指定には書かない', async () => {
+  it('HTMLにはマーカーの付け外しだけを書き、手直しの履歴には残さない', async () => {
+    const before = '<p>最後は2回戦。</p>';
+    const marked = '<p><span style="background: linear-gradient(transparent 60%, #ffd8a8 60%);">最後は2回戦。</span></p>';
+    const file = await put('articles/0005-rec-1/standard/free-part.html', before);
+    await utimes(file, 5000, 5000);
+    const modifiedAt = await writeArticlePart(articles(), '0005-rec-1', 'paid', 'freeHtml', marked, 5_000_000);
+    expect(await readFile(file, 'utf8')).toBe(marked);
+    await expect(writeArticlePart(articles(), '0005-rec-1', 'paid', 'freeHtml', '<p>最後は3回戦。</p>', modifiedAt))
+      .rejects.toMatchObject({ status: 400 });
+    await expect(writeArticlePart(articles(), '0005-rec-1', 'paid', 'freeHtml', '<p><b>最後は2回戦。</b></p>', modifiedAt))
+      .rejects.toMatchObject({ status: 400 });
+    expect(await readFile(file, 'utf8')).toBe(marked);
+    await writeArticlePart(articles(), '0005-rec-1', 'paid', 'freeHtml', before, modifiedAt);
+    expect(await readFile(file, 'utf8')).toBe(before);
+    expect(await readdir(path.dirname(file))).toEqual(['free-part.html']);
+  });
+
+  it('まだないHTMLと、まだない版のフォルダと、規則に合わない指定には書かない', async () => {
     await put('articles/0005-rec-1/standard/free-part.html', '<p>x</p>');
     await expect(writeArticlePart(articles(), '0005-rec-1', 'paid', 'freeHtml', 'x', 0)).rejects.toMatchObject({ status: 400 });
     await expect(writeArticlePart(articles(), '0005-rec-1', 'free', 'title', 'x', 0)).rejects.toMatchObject({ status: 404 });
