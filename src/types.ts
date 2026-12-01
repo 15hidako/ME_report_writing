@@ -66,6 +66,11 @@ export interface IdentityLookup {
   readonly checkedAt: string;
   /** 取得結果で埋めた項目。手入力の項目は含まない */
   readonly filled: readonly IdentityField[];
+  /**
+   * プロフィールページに載っている年齢。サムネイルの配色だけに使い、記事には出さない。
+   * null はページに年齢がなかったこと、undefined はまだ確かめていないことを表す
+   */
+  readonly hpAge?: number | null;
 }
 
 export interface BasicInfo {
@@ -162,7 +167,7 @@ export const RATING_LABELS: Record<keyof Ratings, string> = {
 };
 
 /** 記事の「有料部分の内容」などで6軸の中身を示す定型の呼び名 */
-export const RATING_AXES_SUMMARY = `☆評価(${Object.values(RATING_LABELS).join('/')})`;
+export const RATING_AXES_SUMMARY = `★評価(${Object.values(RATING_LABELS).join('/')})`;
 
 export const GENRE_LABELS: Record<Genre, string> = {
   gal: 'ギャル', seiso: '清楚', oneesan: 'お姉さん', imouto: '妹系',

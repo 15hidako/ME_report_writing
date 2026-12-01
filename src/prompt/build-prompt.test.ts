@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureRecord } from '../test-fixtures';
+import { fixtureRecord, withHpAgeChecked } from '../test-fixtures';
 import { buildCatalogPrompt, buildMatomePrompt, buildRevisitPrompt, buildSinglePrompt } from './build-prompt';
 import { prefectureTag, publicSpecSummary, serializeRecord, specSummary, tagCandidates } from './serialize';
 
@@ -202,7 +202,7 @@ describe('店名・セラピスト名の開示先', () => {
   it('有料部分の内容では、評価の項目名を並べ、項目の文言をそのまま使わせる', () => {
     for (const disclosure of ['paid', 'free'] as const) {
       const p = buildSinglePrompt(fixtureRecord(), disclosure);
-      expect(p).toContain('☆評価(顔/スタイル/接客/マッサージ技術/過激施術/寛容度)');
+      expect(p).toContain('★評価(顔/スタイル/接客/マッサージ技術/過激施術/寛容度)');
       expect(p).toContain('この文言のまま箇条書きにする');
       expect(p).not.toContain('★と一言');
     }
@@ -513,7 +513,7 @@ describe('記事プロンプトでの店舗情報の確認', () => {
   });
 
   it('店舗情報がそろっていれば指示しない', () => {
-    const p = buildSinglePrompt(fixtureRecord());
+    const p = buildSinglePrompt(withHpAgeChecked(fixtureRecord()));
     expect(p).not.toContain('店舗情報の確認');
     expect(p).toContain('この4ブロックを順に');
   });
