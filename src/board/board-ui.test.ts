@@ -1151,3 +1151,24 @@ describe('記事と一緒に保存された店舗情報', () => {
     expect(savedVisits()).toEqual([done]);
   });
 });
+
+describe('店名の表記ゆれ', () => {
+  it('開いたときに、同じ店の店名を最初の記録の表記にそろえる', async () => {
+    const base = fixtureRecord();
+    const first = { ...base, id: 'shop-1', seriesNo: 1, basic: { ...base.basic, shopName: 'ANEHIME', therapistProfileUrl: 'https://anehime.net/therapist/1' } };
+    const later = { ...base, id: 'shop-5', seriesNo: 5, basic: { ...base.basic, shopName: 'アネヒメ', therapistProfileUrl: 'https://anehime.net/therapist/5' } };
+    await start([first, later]);
+    await vi.waitFor(() => expect(savedVisits().map((record) => record.basic.shopName)).toEqual(['ANEHIME', 'ANEHIME']));
+    expect(savedVisits()[0]).toEqual(first);
+  });
+
+  it('スマホの回答も、取り込む前に店名をそろえる', async () => {
+    const base = fixtureRecord();
+    const first = { ...base, id: 'shop-1', seriesNo: 1, basic: { ...base.basic, shopName: 'ANEHIME', therapistProfileUrl: 'https://anehime.net/therapist/1' } };
+    const phone = { ...base, id: 'shop-9', seriesNo: 9, basic: { ...base.basic, shopName: 'アネヒメ', therapistProfileUrl: 'https://anehime.net/therapist/9' } };
+    local.fetchAnswerFiles.mockResolvedValue([{ name: 'phone.json', modifiedAt: 1, text: JSON.stringify([phone]) }]);
+    await start([first]);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('ANEHIME — えりか'));
+    expect(document.body.textContent).not.toContain('アネヒメ');
+  });
+});

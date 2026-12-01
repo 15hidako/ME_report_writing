@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankFields, pageKey, shopUrlFromProfile, siteKey, suggestIdentity } from './identity';
+import { alignShopName, alignShopNames, blankFields, pageKey, shopUrlFromProfile, siteKey, suggestIdentity } from './identity';
 import { fixtureRecord } from './test-fixtures';
 import type { VisitRecord } from './types';
 
@@ -50,9 +50,9 @@ describe('過去記録からの補完候補', () => {
     });
   });
 
-  it('同じサイトの別セラピストなら、最新の記録から店の情報だけを候補にする', () => {
+  it('同じサイトの別セラピストなら、表記ゆれを防ぐため最初の記録から店の情報だけを候補にする', () => {
     expect(suggestIdentity(history, 'https://example.com/cast/77')).toEqual({
-      values: { shopName: '天界のスパ 本店' },
+      values: { shopName: '天界のスパ', shopUrl: 'https://example.com/top/' },
       sameTherapistSeriesNo: null,
     });
   });
@@ -73,5 +73,32 @@ describe('空欄の判定', () => {
   it('空欄の項目だけを返す', () => {
     expect(blankFields({ shopName: '店', shopUrl: '', therapistName: ' ', therapistXUrl: 'https://x.com/a' }))
       .toEqual(['shopUrl', 'therapistName']);
+  });
+});
+
+describe('店名の表記ゆれ', () => {
+  const first = record(1, { therapistProfileUrl: 'https://anehime.net/therapist/1', shopName: 'ANEHIME' });
+  const later = record(5, { therapistProfileUrl: 'https://www.anehime.net/therapist/5', shopName: 'アネヒメ' });
+  const noProfile = record(8, { therapistProfileUrl: '', shopUrl: 'https://anehime.net', shopName: 'ANE HIME アネヒメ' });
+  const blank = record(9, { therapistProfileUrl: 'https://anehime.net/therapist/9', shopName: '' });
+  const other = record(3, { therapistProfileUrl: 'https://other.example/cast/1', shopName: '別の店' });
+
+  it('同じサイトの店名を、通し番号がいちばん若い記録の表記にそろえる', () => {
+    expect(alignShopName(later, [first, later, other]).basic.shopName).toBe('ANEHIME');
+    expect(alignShopName(noProfile, [first, noProfile]).basic.shopName).toBe('ANEHIME');
+    expect(alignShopName(first, [first, later])).toBe(first);
+  });
+
+  it('空欄・別の店・サイトのわからない記録は変えない', () => {
+    expect(alignShopName(blank, [first, blank])).toBe(blank);
+    expect(alignShopName(other, [first, other])).toBe(other);
+    const unknown = record(10, { therapistProfileUrl: '', shopUrl: '', shopName: 'アネヒメ' });
+    expect(alignShopName(unknown, [first, unknown])).toBe(unknown);
+  });
+
+  it('そろえた記録だけを返し、更新日時は変えない', () => {
+    expect(alignShopNames([first, later, other])).toEqual([
+      { ...later, basic: { ...later.basic, shopName: 'ANEHIME' } },
+    ]);
   });
 });

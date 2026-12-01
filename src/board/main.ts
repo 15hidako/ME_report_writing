@@ -26,6 +26,7 @@ import {
   runWeeklyCheck, type LookupFile,
 } from './local-api';
 import { syncLookupFiles } from './lookup-sync';
+import { alignShopNames } from '../identity';
 import {
   BoardStore, acknowledge, markBundlePrompted, markPrompted, parseBoardState, removeBundle, setRecordStage, setArticleAngle,
   setScheduleUrl, updateBundlePublication, upsertBundle, withChecks, BUNDLE_KINDS, ANGLES, STAGES, type BoardState, type BundleKind, type Stage,
@@ -272,6 +273,15 @@ function localSnapshot(): string {
   return JSON.stringify([[...drafts.values()], answers, localError, lookupErrors, board.load().stages, visits.exportRawJson()]);
 }
 
+/** 同じ店で表記が分かれた店名を、最初の記録の表記にそろえる */
+function alignStoredShopNames(): void {
+  const raw = visits.exportRawJson();
+  const updates = alignShopNames(visits.loadAll());
+  if (updates.length === 0) return;
+  visits.saveMany(updates, raw);
+  toast(`${updates.map((record) => `#${record.seriesNo} → ${record.basic.shopName}`).join('、')}: 店名を同じ店の最初の表記にそろえました`);
+}
+
 /**
  * Claude が記事と一緒に保存した店舗情報を、記録の空欄へ入れる。
  * 入力画面で同じ記録を開いていても、保存時の照合で古い内容による上書きは止まる
@@ -303,6 +313,7 @@ async function refreshLocal(): Promise<void> {
       ]);
       drafts = nextDrafts;
       applyLookupFiles(lookups);
+      alignStoredShopNames();
       answers = scanAnswerFiles(visits.loadAll(), files);
       advanceWithDrafts();
     } else {

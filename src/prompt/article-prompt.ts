@@ -3,6 +3,7 @@
 
 import { parseListingCheckDate } from '../date';
 import { articleLookupSection } from '../identity-lookup';
+import { alignShopName } from '../identity';
 import { findOriginalRecord } from '../revisit';
 import type { VisitRecord } from '../types';
 import { VARIANT_DIRS, articleSaveFileLines, articleSaveSection } from './article-files';
@@ -53,7 +54,11 @@ export function buildArticlePrompt(
   listingCheckedOn: string,
   articleDir: string | null,
 ): ArticlePrompt {
-  const { first, notice } = resolveSource(record, records, listingCheckedOn);
+  // 保存前の表記ゆれがあっても、記事は同じ店の最初の表記で書かせる
+  record = alignShopName(record, records);
+  const source = resolveSource(record, records, listingCheckedOn);
+  const first = source.first === null ? null : alignShopName(source.first, records);
+  const { notice } = source;
   const format = articleDir === null ? 'html' : 'plain';
   const body = first === null
     ? buildSinglePrompt(record, disclosure, listingCheckedOn, format)
@@ -84,7 +89,11 @@ export function buildArticleBrief(
   listingCheckedOn: string,
   articleDir: string,
 ): ArticlePrompt {
-  const { first, notice } = resolveSource(record, records, listingCheckedOn);
+  // 保存前の表記ゆれがあっても、記事は同じ店の最初の表記で書かせる
+  record = alignShopName(record, records);
+  const source = resolveSource(record, records, listingCheckedOn);
+  const first = source.first === null ? null : alignShopName(source.first, records);
+  const { notice } = source;
   const lookup = articleLookupSection(record);
   const parts = [
     `/${ARTICLE_SKILL_NAME}`,

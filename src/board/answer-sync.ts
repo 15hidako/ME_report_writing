@@ -2,6 +2,7 @@
 // 取り込み自体は入力画面の「回答を追加読込」と同じ handoff-import の規則で行う。
 
 import { prepareHandoffImport } from '../handoff-import';
+import { alignShopName } from '../identity';
 import { parseRecordsJson } from '../record-validation';
 import { errText } from '../guards';
 import type { VisitRecord } from '../types';
@@ -42,7 +43,9 @@ export function scanAnswerFiles(current: readonly VisitRecord[], files: readonly
       errors.push(`${file.name}: ${errText(error)}`);
       continue;
     }
-    for (const record of records) {
+    for (const parsed of records) {
+      // スマホの回答は過去の記録を見ずに書かれるため、取り込む前に店名の表記をボードの記録にそろえる
+      const record = alignShopName(parsed, current);
       const known = newest.get(record.id);
       const json = JSON.stringify([record]);
       if (known === undefined || time(record) > time(known.record)) {
