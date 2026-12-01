@@ -167,7 +167,7 @@ describe('履歴画面の店舗情報の取得', () => {
     expect(writeText).toHaveBeenCalledOnce();
     expect(writeText.mock.calls[0]?.[0]).toContain(`[{"ref":2,"profileUrl":"${PROFILE}"}]`);
 
-    paste(answer());
+    paste(answer({ hpAge: 27 }));
     expect(records()[1]?.basic.shopName).toBe('');
     expect(act('review').hidden).toBe(true);
     expect(dialog.textContent).toContain('月のスパ');
@@ -178,7 +178,7 @@ describe('履歴画面の店舗情報の取得', () => {
     expect(records()[0]).toEqual(withHpAgeChecked(record(1)));
     expect(records()[1]?.basic).toMatchObject({
       shopName: '月のスパ', shopUrl: 'https://shop.example/', therapistName: 'あや', therapistXUrl: '',
-      identityLookup: { sourceUrl: PROFILE, filled: ['shopName', 'shopUrl', 'therapistName'] },
+      identityLookup: { sourceUrl: PROFILE, filled: ['shopName', 'shopUrl', 'therapistName'], hpAge: 27 },
     });
     expect(document.getElementById('identity-lookup')).toBeNull();
     expect(document.getElementById('app')?.textContent).toContain('月のスパ — あや');

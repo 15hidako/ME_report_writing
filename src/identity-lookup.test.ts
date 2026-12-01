@@ -89,7 +89,7 @@ describe('返答の読み取り', () => {
     const parsed = parseLookupResponse(`取得しました。\n\`\`\`json\n${answer()}\n\`\`\`\n以上です。`);
     expect(parsed).toEqual([{
       ref: 2, profileUrl: PROFILE, shopName: '月のスパ', shopUrl: 'https://shop.example/',
-      therapistName: 'あや', therapistXUrl: 'https://x.com/aya_example', hpAge: null,
+      therapistName: 'あや', therapistXUrl: 'https://x.com/aya_example', hpAge: undefined,
     }]);
   });
 
@@ -220,7 +220,7 @@ describe('補完の計画', () => {
 
   it('Xだけ見つからなかった場合も取得済みとして記録し、次回の対象から外す', () => {
     const before = record(2, { therapistProfileUrl: PROFILE, therapistXUrl: '' });
-    const plan = planLookup([before], parseLookupResponse(answer({ therapistXUrl: null })), NOW);
+    const plan = planLookup([before], parseLookupResponse(answer({ therapistXUrl: null, hpAge: null })), NOW);
     const after = plan.updates[0]!.record;
     expect(after.basic.identityLookup).toEqual({ sourceUrl: PROFILE, checkedAt: NOW, filled: [], hpAge: null });
     expect(plan.updates[0]!.changes).toEqual([]);
@@ -249,8 +249,33 @@ describe('補完の計画', () => {
 
   it.each([17, 100, 25.5])('HP年齢が範囲外や整数でない(%s)ときは採用しない', (hpAge) => {
     const plan = planLookup([record(2, { therapistProfileUrl: PROFILE })], parseLookupResponse(answer({ hpAge })), NOW);
-    expect(plan.updates[0]!.record.basic.identityLookup?.hpAge).toBeNull();
+    expect(plan.updates[0]!.record.basic.identityLookup?.hpAge).toBeUndefined();
     expect(plan.notes).toEqual(['#2: HP年齢が18〜99の整数ではないため採用しませんでした']);
+  });
+
+  it('返答に年齢の項目がなければ、まだ確かめていないものとして対象に残す', () => {
+    const plan = planLookup([record(2, { therapistProfileUrl: PROFILE, therapistXUrl: '' })], parseLookupResponse(answer()), NOW);
+    const after = plan.updates[0]!.record;
+    expect(after.basic.identityLookup).toEqual({ sourceUrl: PROFILE, checkedAt: NOW, filled: ['therapistXUrl'] });
+    expect(needsLookup(after)).toBe(true);
+  });
+
+  it('項目がそろい年齢の項目もない返答では、取得済みの記録を書き換えない', () => {
+    const before = record(2, {
+      therapistProfileUrl: PROFILE, identityLookup: { sourceUrl: PROFILE, checkedAt: '2026-11-01T00:00:00.000Z', filled: [] },
+    });
+    const plan = planLookup([before], parseLookupResponse(answer()), NOW);
+    expect(plan.updates).toEqual([]);
+    expect(plan.notes).toEqual(['#2: HP年齢の項目がないため変更しません']);
+  });
+
+  it('年齢を確かめ終えた記録でも、HPの年齢が新しく分かれば入れ直す', () => {
+    const before = checked(2, { therapistProfileUrl: PROFILE });
+    const plan = planLookup([before], parseLookupResponse(answer({ hpAge: 24 })), NOW);
+    expect(plan.updates[0]!.record.basic.identityLookup?.hpAge).toBe(24);
+    expect(plan.updates[0]!.changes).toEqual([{ path: 'basic.identityLookup.hpAge', before: null, after: 24 }]);
+    const same = planLookup([checked(2, { therapistProfileUrl: PROFILE }, 24)], parseLookupResponse(answer({ hpAge: 24 })), NOW);
+    expect(same.updates).toEqual([]);
   });
 
   it('HP年齢が数値でもnullでもない返答は拒否する', () => {

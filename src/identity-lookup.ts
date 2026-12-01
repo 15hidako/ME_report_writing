@@ -14,7 +14,8 @@ const X_HOSTS: ReadonlySet<string> = new Set(['x.com', 'twitter.com']);
 export interface LookupAnswer extends Readonly<Record<IdentityField, string | null>> {
   readonly ref: number;
   readonly profileUrl: string;
-  readonly hpAge: number | null;
+  /** null はページに年齢がなかったこと、undefined は返答に項目がない(確かめていない)ことを表す */
+  readonly hpAge: number | null | undefined;
 }
 
 const MIN_HP_AGE = 18;
@@ -157,7 +158,7 @@ export function parseLookupResponse(text: string): LookupAnswer[] {
       ref, profileUrl,
       shopName: field('shopName'), shopUrl: field('shopUrl'),
       therapistName: field('therapistName'), therapistXUrl: field('therapistXUrl'),
-      hpAge: hpAge ?? null,
+      hpAge,
     };
   });
 }
@@ -207,7 +208,10 @@ export function planLookup(records: readonly VisitRecord[], answers: readonly Lo
       continue;
     }
     seen.add(answer.ref);
-    if (!needsLookup(previous)) {
+    const hpAge = validHpAge(answer.hpAge);
+    if (hpAge === undefined && answer.hpAge !== undefined) note('HP年齢が18〜99の整数ではないため採用しませんでした');
+    // 年齢を確かめ終えた記録でも、HPの年齢が新しく分かったときは入れ直せるようにする
+    if (!needsLookup(previous) && (typeof hpAge !== 'number' || hpAgeOf(previous) === hpAge)) {
       note('取得が不要な回答のため変更しません');
       continue;
     }
@@ -219,11 +223,7 @@ export function planLookup(records: readonly VisitRecord[], answers: readonly Lo
       if (FIELD_CHECKS[field].accepts(value, profileUrl)) accepted[field] = value;
       else note(FIELD_CHECKS[field].rejection);
     }
-    const hpAge = answer.hpAge !== null && Number.isInteger(answer.hpAge) && answer.hpAge >= MIN_HP_AGE && answer.hpAge <= MAX_HP_AGE
-      ? answer.hpAge
-      : null;
-    if (answer.hpAge !== null && hpAge === null) note('HP年齢が18〜99の整数ではないため採用しませんでした');
-    if (Object.keys(accepted).length === 0 && hpAge === null) {
+    if (Object.keys(accepted).length === 0 && typeof hpAge !== 'number') {
       note('取得できた項目がありません');
       continue;
     }
@@ -239,8 +239,16 @@ export function planLookup(records: readonly VisitRecord[], answers: readonly Lo
     const sameSource = before?.sourceUrl === profileUrl;
     // 同じURLで前に埋めた項目は、取得で埋めた記録として残す
     const allFilled = [...new Set([...(sameSource ? before.filled : []), ...filled])];
-    const ageBefore = sameSource ? before.hpAge ?? null : null;
-    const ageChange = ageBefore === hpAge ? [] : [{ path: 'basic.identityLookup.hpAge', before: ageBefore, after: hpAge }];
+    const ageBefore = sameSource ? before.hpAge : undefined;
+    // 返答に年齢の項目がなければ、確かめていないものとして前の値を保つ
+    const ageAfter = hpAge === undefined ? ageBefore : hpAge;
+    const ageChange = (ageBefore ?? null) === (ageAfter ?? null)
+      ? []
+      : [{ path: 'basic.identityLookup.hpAge', before: ageBefore ?? null, after: ageAfter ?? null }];
+    if (sameSource && filled.length === 0 && ageChange.length === 0 && ageBefore === ageAfter) {
+      note(hpAge === undefined ? 'HP年齢の項目がないため変更しません' : '変更する項目がありません');
+      continue;
+    }
     updates.push({
       previous,
       record: {
@@ -249,7 +257,9 @@ export function planLookup(records: readonly VisitRecord[], answers: readonly Lo
         basic: {
           ...previous.basic,
           ...Object.fromEntries(filled.map((field) => [field, candidates[field]])),
-          identityLookup: { sourceUrl: profileUrl, checkedAt: now, filled: allFilled, hpAge },
+          identityLookup: {
+            sourceUrl: profileUrl, checkedAt: now, filled: allFilled, ...(ageAfter === undefined ? {} : { hpAge: ageAfter }),
+          },
         },
       },
       changes: [
@@ -259,6 +269,12 @@ export function planLookup(records: readonly VisitRecord[], answers: readonly Lo
     });
   }
   return { updates, notes };
+}
+
+/** 18〜99の整数なら採用する。null(ページに記載なし)はそのまま、それ以外は undefined */
+function validHpAge(value: number | null | undefined): number | null | undefined {
+  if (value === null) return null;
+  return value !== undefined && Number.isInteger(value) && value >= MIN_HP_AGE && value <= MAX_HP_AGE ? value : undefined;
 }
 
 /** 出勤確認日の初期値。プロフィールURLから店舗情報を取得した日があれば使う */

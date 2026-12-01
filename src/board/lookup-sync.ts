@@ -23,26 +23,31 @@ export function syncLookupFiles(records: readonly VisitRecord[], files: readonly
   const errors: string[] = [];
   for (const file of files) {
     const record = byId.get(file.recordId);
-    if (record === undefined || !needsLookup(record)) continue;
+    // 取得済みの記録でも、ファイルにHP年齢があれば入れ直せるよう planLookup に判定を任せる
+    if (record === undefined) continue;
     const where = `#${record.seriesNo} の店舗情報(${file.folderName})`;
+    // 取得がもう要らない記録では、ファイルの不備を知らせない
+    const report = (messages: readonly string[]): void => {
+      if (needsLookup(record)) errors.push(...messages.map((message) => `${where}: ${message}`));
+    };
     if (file.text === null) {
-      errors.push(`${where}: ${file.error ?? '読めませんでした'}`);
+      report([file.error ?? '読めませんでした']);
       continue;
     }
     let answers: LookupAnswer[];
     try {
       answers = parseLookupResponse(file.text).filter((answer) => answer.ref === record.seriesNo);
     } catch (error) {
-      errors.push(`${where}: ${errText(error)}`);
+      report([errText(error)]);
       continue;
     }
     if (answers.length === 0) {
-      errors.push(`${where}: #${record.seriesNo} の結果がありません`);
+      report([`#${record.seriesNo} の結果がありません`]);
       continue;
     }
     const plan = planLookup(records, answers, now);
     updates.push(...plan.updates.map((update) => update.record));
-    if (plan.updates.length === 0) errors.push(...plan.notes.map((note) => `${where}: ${note}`));
+    if (plan.updates.length === 0) report(plan.notes);
   }
   return { updates, errors };
 }
