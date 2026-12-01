@@ -1,7 +1,7 @@
 // 原稿を読む・直す画面。素の文章(title/tags/free-part.txt/paid-part.txt)だけを扱い、
 // 投稿用HTMLは Claude がマークアップで書く(U-23)。文章は本人が決めるので、この画面は言葉を変えない。
 
-import { SOURCE_PARTS, partSpec, type SourcePart } from '../prompt/article-files';
+import { SOURCE_PARTS, partSpec, type ArticlePart, type SourcePart } from '../prompt/article-files';
 import { esc, toast } from '../ui/widgets';
 import { errText } from '../guards';
 import type { MarkupState } from './articles';
@@ -47,7 +47,26 @@ export function plainToReadingHtml(text: string): string {
   }).join('');
 }
 
-export type EditorMode = 'read' | 'edit';
+/** read: 素の文章を読む、edit: 直す、html: マークアップ後のHTMLを投稿したときの見た目で読む */
+export type EditorMode = 'read' | 'edit' | 'html';
+export type HtmlTexts = Readonly<Record<'freeHtml' | 'paidHtml', string>>;
+
+const PREVIEW_STYLE = `
+  html { color-scheme: light; }
+  body { margin: 0; padding: 28px clamp(16px, 5vw, 36px); color: #222; background: #fff; font-family: 'Hiragino Sans', 'Yu Gothic UI', sans-serif; font-size: 16px; line-height: 1.9; }
+  img { max-width: 100%; height: auto; }
+  .paywall { display: flex; align-items: center; gap: 14px; margin: 44px 0; color: #888; font-size: 12px; font-weight: 600; }
+  .paywall::before, .paywall::after { content: ''; flex: 1; border-top: 1px solid #ccc; }`;
+
+/**
+ * 投稿用HTMLを、ボードの見た目から切り離して読むための文書。
+ * iframe は sandbox でスクリプトを止めるので、HTMLの中身はそのまま入れる
+ */
+export function previewDocument(html: HtmlTexts): string {
+  return `<!doctype html><html lang="ja"><head><meta charset="utf-8" /><style>${PREVIEW_STYLE}</style></head><body>${
+    html.freeHtml}<div class="paywall">ここから有料</div>${html.paidHtml}</body></html>`;
+}
+
 export type SourceTexts = Readonly<Record<SourcePart, string>>;
 
 const MARKUP_LABELS: Readonly<Record<MarkupState, string>> = {
@@ -103,6 +122,19 @@ export interface EditorView {
   readonly dirty: boolean;
   readonly saving: boolean;
   readonly markup: MarkupState;
+  /** マークアップ後のHTMLがあるか。ないときは「仕上がり」を出さない */
+  readonly hasHtml: boolean;
+  /** 仕上がりで見せるHTML */
+  readonly html: HtmlTexts;
+}
+
+function bodyHtml(view: EditorView): string {
+  if (view.mode === 'read') return readHtml(view.texts);
+  if (view.mode === 'edit') return editHtml();
+  // 題名は投稿画面でも本文の外にあるので、枠の外に出す
+  return `
+    <h2 class="article-title">${esc(view.texts.title.trim())}</h2>
+    <iframe class="article-preview" sandbox="allow-same-origin" title="マークアップ後の本文" srcdoc="${esc(previewDocument(view.html))}"></iframe>`;
 }
 
 export function articleEditorHtml(view: EditorView): string {
@@ -112,10 +144,11 @@ export function articleEditorHtml(view: EditorView): string {
     <form method="dialog" class="article-form" data-mode="${view.mode}">
       <header class="article-head">
         <h2 class="article-heading">${esc(view.heading)}</h2>
-        <div class="segmented" role="group" aria-label="表示">${tab('read', '読む')}${tab('edit', '直す')}</div>
+        <div class="segmented" role="group" aria-label="表示">${tab('read', '読む')}${tab('edit', '直す')}${
+          view.hasHtml ? tab('html', '仕上がり') : ''}</div>
         <button type="button" class="article-close" data-act="close" aria-label="閉じる">×</button>
       </header>
-      <div class="article-body">${view.mode === 'read' ? readHtml(view.texts) : editHtml()}</div>
+      <div class="article-body">${bodyHtml(view)}</div>
       <footer class="article-foot">
         <span class="article-status" data-markup="${view.markup}">${view.dirty ? '保存していない変更があります' : MARKUP_LABELS[view.markup]}</span>
         <button type="button" data-act="save"${view.dirty && !view.saving ? '' : ' disabled'}>${view.saving ? '保存中…' : '保存'}</button>
@@ -127,9 +160,9 @@ export function articleEditorHtml(view: EditorView): string {
 
 export interface EditorDeps {
   readonly heading: string;
-  /** 読む部分。素の文章がまだない部分は呼ばない */
-  readonly exists: (part: SourcePart) => boolean;
-  readonly fetchPart: (part: SourcePart) => Promise<PartText>;
+  /** ある部分か。ボードが data/ を読み直すたびに変わる。ない部分は読まない */
+  readonly exists: (part: ArticlePart) => boolean;
+  readonly fetchPart: (part: ArticlePart) => Promise<PartText>;
   /** 書いたあとの更新時刻を返す */
   readonly savePart: (part: SourcePart, text: string, baseModifiedAt: number) => Promise<number>;
   /** いまのHTMLの状態。ボードが data/ を読み直すたびに変わる */
@@ -154,14 +187,36 @@ export async function openArticleEditor(dialog: HTMLDialogElement, deps: EditorD
   for (const part of SOURCE_PARTS) texts[part] = asShown(part, saved[part].text);
   let mode: EditorMode = 'read';
   let saving = false;
+  let html: HtmlTexts = { freeHtml: '', paidHtml: '' };
+  /** 表示の切り替えごとに進める。読み込みのあいだに切り替えたり閉じたりしたら、その結果は描かない */
+  let generation = 0;
+  const hasHtml = (): boolean => deps.exists('freeHtml') || deps.exists('paidHtml');
+  /** 仕上がりは開くたびに読み直す。マークアップし直したHTMLをそのまま見られるように */
+  /** 読み直したHTMLが前と違えば true */
+  const loadHtml = async (): Promise<boolean> => {
+    const read = async (part: 'freeHtml' | 'paidHtml'): Promise<string> =>
+      deps.exists(part) ? (await deps.fetchPart(part)).text : '';
+    const [freeHtml, paidHtml] = await Promise.all([read('freeHtml'), read('paidHtml')]);
+    const changedHtml = freeHtml !== html.freeHtml || paidHtml !== html.paidHtml;
+    html = { freeHtml, paidHtml };
+    return changedHtml;
+  };
 
   const changed = (part: SourcePart): boolean => texts[part] !== asShown(part, saved[part].text);
   const dirty = (): boolean => SOURCE_PARTS.some(changed);
   const render = (): void => {
     const focused = (document.activeElement as HTMLElement | null)?.getAttribute('name');
     const scroll = dialog.querySelector('.article-body')?.scrollTop ?? 0;
-    dialog.innerHTML = articleEditorHtml({ heading: deps.heading, mode, texts, dirty: dirty(), saving, markup: deps.markup() });
+    dialog.innerHTML = articleEditorHtml({
+      heading: deps.heading, mode, texts, dirty: dirty(), saving, markup: deps.markup(), hasHtml: hasHtml(), html,
+    });
     fillFields(dialog, texts);
+    const preview = dialog.querySelector<HTMLIFrameElement>('.article-preview');
+    // 中身の高さに合わせ、スクロールは外側の .article-body にまかせる
+    preview?.addEventListener('load', () => {
+      const height = preview.contentDocument?.documentElement.scrollHeight;
+      if (height !== undefined) preview.style.height = `${height}px`;
+    }, { once: true });
     const body = dialog.querySelector('.article-body');
     if (body !== null) body.scrollTop = scroll;
     if (focused !== null && focused !== undefined) dialog.querySelector<HTMLElement>(`[name="${focused}"]`)?.focus({ preventScroll: true });
@@ -225,10 +280,22 @@ export async function openArticleEditor(dialog: HTMLDialogElement, deps: EditorD
     const target = event.target as HTMLElement;
     const nextMode = target.closest<HTMLElement>('button[data-mode]')?.dataset['mode'];
     if (nextMode === 'read' || nextMode === 'edit') {
+      generation += 1;
       if (nextMode !== mode) {
         mode = nextMode;
         render();
       }
+      return;
+    }
+    if (nextMode === 'html') {
+      if (mode === 'html') return;
+      const current = ++generation;
+      run(async () => {
+        await loadHtml();
+        if (current !== generation || !dialog.open) return;
+        mode = 'html';
+        render();
+      });
       return;
     }
     const act = target.closest<HTMLElement>('button[data-act]')?.dataset['act'];
@@ -287,5 +354,28 @@ export async function openArticleEditor(dialog: HTMLDialogElement, deps: EditorD
   }, { once: true });
   render();
   dialog.showModal();
-  return { refresh: () => { if (dialog.open) renderFoot(); } };
+  let shownHtml = hasHtml();
+  return {
+    refresh: () => {
+      if (!dialog.open) return;
+      // マークアップが届いたら「仕上がり」を出し、仕上がりを見ているときは新しいHTMLに替える
+      if (mode === 'html') {
+        const current = ++generation;
+        run(async () => {
+          // ボードに戻るたびに呼ばれるので、HTMLが変わったときだけ描き直してスクロール位置を保つ
+          const changedHtml = await loadHtml();
+          if (current !== generation || !dialog.open || mode !== 'html') return;
+          if (!hasHtml()) mode = 'read';
+          shownHtml = hasHtml();
+          if (changedHtml || mode !== 'html') render();
+          else renderFoot();
+        });
+      } else if (hasHtml() !== shownHtml) {
+        shownHtml = hasHtml();
+        render();
+      } else {
+        renderFoot();
+      }
+    },
+  };
 }

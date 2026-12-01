@@ -103,7 +103,7 @@ function draftHtml(card: Card): string {
         <span class="draft-name">${name}</span>
         <time datetime="${new Date(variant.updatedAt).toISOString()}">${stamp(variant.updatedAt)}</time>
         ${hasSource(variant)
-          ? `<button type="button" class="draft-read" data-act="read" data-disclosure="${variant.disclosure}" aria-label="${esc(name)}を読む">読む</button>`
+          ? `<button type="button" class="draft-read" data-act="read" data-disclosure="${variant.disclosure}" aria-label="${esc(name)}を編集">編集</button>`
           : ''}
         <div class="draft-parts">${draftPartButtons(variant)}</div>
       </div>`;
@@ -156,7 +156,7 @@ function cardHtml(card: Card): string {
       <div class="board-card-head">
         <span class="kind" data-kind="${card.kind}">${KIND_LABELS[card.kind]}</span>
         ${card.source === 'record'
-          ? `<a class="to-edit" href="${esc(editHref(card.id))}" target="${INPUT_WINDOW}" draggable="false">編集</a>
+          ? `<a class="to-edit" href="${esc(editHref(card.id))}" target="${INPUT_WINDOW}" draggable="false">質問票</a>
             <a class="to-thumb" href="${esc(thumbHref(card.id))}" target="${INPUT_WINDOW}" draggable="false">サムネ</a>`
           : ''}
         <select data-act="stage" aria-label="${esc(card.title)} の段階">${stageOptions}</select>

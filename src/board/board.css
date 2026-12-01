@@ -665,3 +665,6 @@
     animation: none !important;
   }
 }
+
+/* 仕上がり: マークアップ後のHTML。iframe の高さは中身に合わせ、スクロールは .article-body にまかせる */
+.article-preview { display: block; width: 100%; min-height: 200px; border: 0; border-radius: var(--r-control); background: #fff; }
