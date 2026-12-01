@@ -178,7 +178,7 @@ describe('店名・セラピスト名の開示先', () => {
     const p = buildSinglePrompt(fixtureRecord());
     expect(p).toContain('店名・源氏名と店・セラピストのリンクは有料部分でのみ開示');
     expect(p).toContain('店名・源氏名は入れない');
-    expect(p).toContain('<h3>有料部分の内容</h3> 店名・セラピスト名開示');
+    expect(p).toContain('<h3>有料部分の内容</h3> 店名・セラピスト名(店舗HP・プロフィールのURL付き)');
     // 名前の開示ルールは従来どおり規約節の先頭に置く
     expect(p).toContain('## wakust規約の遵守(生成時必須)\n- 店名・源氏名と店・セラピストのリンクは有料部分でのみ開示');
   });
@@ -199,10 +199,12 @@ describe('店名・セラピスト名の開示先', () => {
     expect(p).not.toContain('店・セラピストのリンク、年齢・体型');
   });
 
-  it('有料部分の内容では、評価6軸の中身を軸名で示す', () => {
+  it('有料部分の内容では、評価の項目名を並べ、項目の文言をそのまま使わせる', () => {
     for (const disclosure of ['paid', 'free'] as const) {
       const p = buildSinglePrompt(fixtureRecord(), disclosure);
-      expect(p).toContain('評価6軸(顔/スタイル/接客/マッサージ技術/過激施術/寛容度)');
+      expect(p).toContain('☆評価(顔/スタイル/接客/マッサージ技術/過激施術/寛容度)');
+      expect(p).toContain('この文言のまま箇条書きにする');
+      expect(p).not.toContain('★と一言');
     }
   });
 
@@ -343,7 +345,7 @@ describe('今回の進め方と出勤確認日(C4)', () => {
     expect(p).toContain('記録がなければ見出しごと省く');
     expect(p).toContain('一般論の助言や記録にない攻略法は足さない');
     expect(p.indexOf('<h3>今回の進め方</h3>')).toBeLessThan(p.indexOf('<h3>総評</h3>'));
-    expect(p).toContain('今回の進め方(記録がある場合)');
+    expect(p).toContain('今回の進め方は記録がある場合だけ入れる');
   });
 
   it('出勤確認日を渡すと、有料部分の店舗情報にその日付の行を入れる', () => {
@@ -600,7 +602,7 @@ describe('記事7の手直しから統一した書き方(2026-11-28 本人指示
   it('記事に出る項目名と文では「源氏名」でなく「セラピスト名」と書かせる', () => {
     const paid = buildSinglePrompt(fixtureRecord(), 'paid');
     const free = buildSinglePrompt(fixtureRecord(), 'free');
-    expect(paid).toContain('<h3>有料部分の内容</h3> 店名・セラピスト名開示');
+    expect(paid).toContain('<h3>有料部分の内容</h3> 店名・セラピスト名(店舗HP・プロフィールのURL付き)');
     expect(paid).not.toContain('店名・源氏名開示');
     expect(paid).toContain('<h3>店舗・セラピスト情報</h3> 店名/URL/セラピスト名/');
     expect(free).toContain('<h3>今回のセラピスト</h3> 店名/店URL/セラピスト名/セラピストURL(profile)');
