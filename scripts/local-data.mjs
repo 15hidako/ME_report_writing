@@ -6,12 +6,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { ARTICLE_PARTS, VARIANT_DIRS, isSourcePart, recordIdOfFolder } from '../src/prompt/article-files.ts';
+import { ARTICLE_PARTS, LOOKUP_FILE, VARIANT_DIRS, isSourcePart, recordIdOfFolder } from '../src/prompt/article-files.ts';
 import { recordBase, recordEdit } from './article-history.mjs';
 import { fileAnswers } from './file-answers.mjs';
 
 export const API_PREFIX = '/__local';
 const MAX_ANSWER_BYTES = 1024 * 1024;
+const MAX_LOOKUP_BYTES = 64 * 1024;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_THUMBNAIL_BYTES = 10 * 1024 * 1024;
 /** サムネは回答フォルダの直下にこの名前で置く。保存し直すと上書きする */
@@ -99,6 +100,35 @@ export async function scanArticles(dir) {
     if (variants.length > 0) drafts.push({ recordId, folderName: entry.name, variants });
   }
   return drafts;
+}
+
+/**
+ * 記事プロンプトで Claude が保存した店舗情報の確認結果(回答フォルダ直下の identity.json)を返す。
+ * どの値を記録へ入れるかはボードが決める。大きすぎるファイルは読まずに理由を返す
+ * @returns {Promise<{ recordId: string; folderName: string; text: string | null; error: string | null }[]>}
+ */
+export async function listLookups(dir) {
+  const found = [];
+  for (const entry of await entries(dir)) {
+    if (!entry.isDirectory()) continue;
+    const recordId = recordIdOfFolder(entry.name);
+    if (recordId === null) continue;
+    const file = path.join(dir, entry.name, LOOKUP_FILE);
+    let info;
+    try {
+      info = await stat(file);
+    } catch (error) {
+      if (isMissing(error)) continue;
+      throw error;
+    }
+    if (!info.isFile()) continue;
+    if (info.size > MAX_LOOKUP_BYTES) {
+      found.push({ recordId, folderName: entry.name, text: null, error: `${LOOKUP_FILE} が大きすぎます` });
+      continue;
+    }
+    found.push({ recordId, folderName: entry.name, text: await readFile(file, 'utf8'), error: null });
+  }
+  return found;
 }
 
 /** 原稿の1ファイルの場所。名前は規則どおりのものだけ受け付け、data/articles の外を指させない */
@@ -376,6 +406,9 @@ export function createHandler(root, { downloadsDir } = {}) {
       }
       if (req.method === 'GET' && head === 'articles' && rest.length === 0) {
         return send(res, 200, { drafts: await scanArticles(dirs.articles) });
+      }
+      if (req.method === 'GET' && head === 'lookups' && rest.length === 0) {
+        return send(res, 200, { lookups: await listLookups(dirs.articles) });
       }
       if (head === 'articles' && rest.length === 3) {
         const [folderName, disclosure, part] = rest;

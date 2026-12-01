@@ -66,6 +66,13 @@ describe('buildArticleBrief', () => {
     expect(free).toContain(`## ${BRIEF_LABELS.save}\n- タイトル: ${DIR}\\0005-rec-1\\names\\title.txt`);
   });
 
+  it('店舗情報の確認があるときだけ、JSONを回答フォルダの identity.json に保存させる', () => {
+    const line = `- 店舗情報JSON(5つ目のブロックの中身。記事ボードがこのファイルを読んで記録に反映する): ${DIR}\\0007-rec-3\\identity.json`;
+    expect(buildArticleBrief(lookup, records, 'free', '', DIR).text).toContain(line);
+    expect(buildArticlePrompt(lookup, records, 'free', '', DIR).text).toContain(line);
+    expect(buildArticleBrief(base, records, 'free', '', DIR).text).not.toContain('identity.json');
+  });
+
   it('再訪では初回記事URLと初回の訪問データを入れ、販売ポイント案は入れない', () => {
     const { text, notice } = buildArticleBrief(revisit, records, 'paid', '', DIR);
     expect(notice).toBeNull();

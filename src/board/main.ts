@@ -22,8 +22,10 @@ import { openArticleEditor } from './article-editor';
 import { scanAnswerFiles, type AnswerScan, type IncomingAnswer } from './answer-sync';
 import { buildCards, buildTargets, type Card } from './cards';
 import {
-  fetchAnswerFiles, fetchArticlePart, fetchCheckFile, fetchDrafts, localDataAvailable, putArticlePart, putCheckFile, runWeeklyCheck,
+  fetchAnswerFiles, fetchArticlePart, fetchCheckFile, fetchDrafts, fetchLookupFiles, localDataAvailable, putArticlePart, putCheckFile,
+  runWeeklyCheck, type LookupFile,
 } from './local-api';
+import { syncLookupFiles } from './lookup-sync';
 import {
   BoardStore, acknowledge, markBundlePrompted, markPrompted, parseBoardState, removeBundle, setRecordStage, setArticleAngle,
   setScheduleUrl, updateBundlePublication, upsertBundle, withChecks, BUNDLE_KINDS, ANGLES, STAGES, type BoardState, type BundleKind, type Stage,
@@ -73,6 +75,8 @@ let drafts: ReadonlyMap<string, ArticleDraft> = new Map();
 let answers: AnswerScan = { incoming: [], errors: [] };
 /** data/ に届かないときの理由。start.bat 以外で開いたときなど */
 let localError: string | null = null;
+/** 店舗情報のファイルを記録へ入れられなかった理由 */
+let lookupErrors: readonly string[] = [];
 
 function cards(): Card[] {
   return buildCards(visits.loadAll(), board.load(), new Date(), drafts);
@@ -85,7 +89,7 @@ function inboxView(): InboxView {
       label: `${record.basic.shopName} — ${record.basic.therapistName}`,
       update: saved.has(record.id),
     })),
-    errors: [...(localError === null ? [] : [localError]), ...answers.errors],
+    errors: [...(localError === null ? [] : [localError]), ...answers.errors, ...lookupErrors],
   };
 }
 
@@ -223,7 +227,9 @@ function copyArticlePrompt(card: Card, disclosure: NameDisclosure): void {
         throw error;
       }
       if (prompt.notice !== null) toast(prompt.notice);
-      const done = needsLookup(record) ? 'コピーしました。返答を入力画面の「店舗情報を取得」に貼ると記録にも反映されます' : undefined;
+      const done = needsLookup(record) && ARTICLE_DIR === null
+        ? 'コピーしました。返答を入力画面の「店舗情報を取得」に貼ると記録にも反映されます'
+        : undefined;
       void tryCopyText(prompt.text, done).then((copied) => {
         if (!copied) return;
         if (!isPublished(record)) update((state) => markPrompted(state, record.id));
@@ -263,7 +269,20 @@ let refreshAgain = false;
 
 /** data/ から読んだものと、それで動くボードの段階 */
 function localSnapshot(): string {
-  return JSON.stringify([[...drafts.values()], answers, localError, board.load().stages]);
+  return JSON.stringify([[...drafts.values()], answers, localError, lookupErrors, board.load().stages, visits.exportRawJson()]);
+}
+
+/**
+ * Claude が記事と一緒に保存した店舗情報を、記録の空欄へ入れる。
+ * 入力画面で同じ記録を開いていても、保存時の照合で古い内容による上書きは止まる
+ */
+function applyLookupFiles(files: readonly LookupFile[]): void {
+  const raw = visits.exportRawJson();
+  const { updates, errors } = syncLookupFiles(visits.loadAll(), files, new Date().toISOString());
+  lookupErrors = errors;
+  if (updates.length === 0) return;
+  visits.saveMany(updates, raw);
+  toast(`${updates.map((record) => `#${record.seriesNo}`).join('・')} の店舗情報を記録に反映しました`);
 }
 
 /** data/ の原稿と回答を読み直す。起動時と、Claude などからボードへ戻ったときに呼ぶ */
@@ -279,16 +298,18 @@ async function refreshLocal(): Promise<void> {
   try {
     if (await localDataAvailable()) {
       localError = null;
-      const [nextDrafts, files] = await Promise.all([
-        fetchDrafts(), fetchAnswerFiles((message) => { localError = message; }),
+      const [nextDrafts, files, lookups] = await Promise.all([
+        fetchDrafts(), fetchAnswerFiles((message) => { localError = message; }), fetchLookupFiles(),
       ]);
       drafts = nextDrafts;
+      applyLookupFiles(lookups);
       answers = scanAnswerFiles(visits.loadAll(), files);
       advanceWithDrafts();
     } else {
       localError = 'data/ フォルダに届きません。start.bat で開いたボードから使ってください';
       drafts = new Map();
       answers = { incoming: [], errors: [] };
+      lookupErrors = [];
     }
   } catch (error) {
     localError = errText(error);

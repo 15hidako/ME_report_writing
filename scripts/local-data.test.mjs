@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  createHandler, HttpError, isTrustedRequest, listAnswers, localDataPlugin, readArticlePart, readCheckFile, scanArticles, writeArticlePart, writeCheckFile, writeThumbnail,
+  createHandler, HttpError, isTrustedRequest, listAnswers, listLookups, localDataPlugin, readArticlePart, readCheckFile, scanArticles, writeArticlePart, writeCheckFile, writeThumbnail,
 } from './local-data.mjs';
 
 let dir;
@@ -111,6 +111,25 @@ describe('原稿フォルダ', () => {
       await expect(readArticlePart(articles, folder, disclosure, part)).rejects.toBeInstanceOf(HttpError);
     }
     await expect(readArticlePart(articles, '0005-rec-1', 'paid', 'title')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('店舗情報の確認結果', () => {
+  it('回答フォルダ直下の identity.json だけを返し、大きすぎるものは読まずに理由を返す', async () => {
+    const articles = path.join(dir, 'articles');
+    await mkdir(path.join(articles, '0008-rec-8', 'names'), { recursive: true });
+    await writeFile(path.join(articles, '0008-rec-8', 'identity.json'), '[{"ref":8}]');
+    await mkdir(path.join(articles, '0009-rec-9'), { recursive: true });
+    await writeFile(path.join(articles, '0009-rec-9', 'identity.json'), 'x'.repeat(64 * 1024 + 1));
+    await mkdir(path.join(articles, 'notes'), { recursive: true });
+    await writeFile(path.join(articles, 'notes', 'identity.json'), '[]');
+    await mkdir(path.join(articles, '0010-rec-10'), { recursive: true });
+    const found = await listLookups(articles);
+    expect(found.sort((a, b) => a.folderName.localeCompare(b.folderName))).toEqual([
+      { recordId: 'rec-8', folderName: '0008-rec-8', text: '[{"ref":8}]', error: null },
+      { recordId: 'rec-9', folderName: '0009-rec-9', text: null, error: 'identity.json が大きすぎます' },
+    ]);
+    expect(await listLookups(path.join(dir, 'none'))).toEqual([]);
   });
 });
 

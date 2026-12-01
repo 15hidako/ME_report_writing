@@ -112,7 +112,8 @@ function markPromptedOnBoard(record: VisitRecord): void {
 
 /** 記事プロンプトに店舗情報の確認を入れたときは、返答の貼り先を知らせる */
 function copyArticlePrompt(record: VisitRecord, text: string): void {
-  copyGenerated(text, needsLookup(record)
+  // このPCの設定があるときは、記事と一緒に保存された店舗情報を記事ボードが自動で記録へ入れる
+  copyGenerated(text, needsLookup(record) && ARTICLE_DIR === null
     ? 'コピーしました。返答を「店舗情報を取得」に貼ると記録にも反映されます'
     : undefined, () => markPromptedOnBoard(record));
 }

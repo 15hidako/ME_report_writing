@@ -104,6 +104,28 @@ export async function fetchDrafts(): Promise<Map<string, ArticleDraft>> {
   }));
 }
 
+/** 記事プロンプトで Claude が保存した店舗情報の確認結果。text が null のファイルは読めなかった理由を error に持つ */
+export interface LookupFile {
+  readonly recordId: string;
+  readonly folderName: string;
+  readonly text: string | null;
+  readonly error: string | null;
+}
+
+export async function fetchLookupFiles(): Promise<LookupFile[]> {
+  const { lookups } = await json('lookups');
+  if (!Array.isArray(lookups)) throw new Error('店舗情報の一覧が読めません');
+  return lookups.map((item: unknown): LookupFile => {
+    const text = isObject(item) ? item['text'] : undefined;
+    const error = isObject(item) ? item['error'] : undefined;
+    if (!isObject(item) || typeof item['recordId'] !== 'string' || typeof item['folderName'] !== 'string'
+      || (text !== null && typeof text !== 'string') || (error !== null && typeof error !== 'string')) {
+      throw new Error('店舗情報の一覧が読めません');
+    }
+    return { recordId: item['recordId'], folderName: item['folderName'], text: text ?? null, error: error ?? null };
+  });
+}
+
 const partPath = (draft: ArticleDraft, disclosure: NameDisclosure, part: ArticlePart): string =>
   `articles/${[draft.folderName, disclosure, part].map(encodeURIComponent).join('/')}`;
 

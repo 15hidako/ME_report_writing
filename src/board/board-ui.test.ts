@@ -14,6 +14,7 @@ const local = vi.hoisted(() => ({
   localDataAvailable: vi.fn(),
   fetchAnswerFiles: vi.fn(),
   fetchDrafts: vi.fn(),
+  fetchLookupFiles: vi.fn(),
   fetchArticlePart: vi.fn(),
   putArticlePart: vi.fn(),
   fetchCheckFile: vi.fn(),
@@ -126,6 +127,7 @@ beforeEach(() => {
   local.localDataAvailable.mockResolvedValue(true);
   local.fetchAnswerFiles.mockResolvedValue([]);
   local.fetchDrafts.mockResolvedValue(new Map());
+  local.fetchLookupFiles.mockResolvedValue([]);
   // このPCの .env.local に左右されないよう、保存先は未設定から始める
   vi.stubEnv('VITE_ARTICLE_DIR', '');
 });
@@ -1105,5 +1107,47 @@ describe('まとめの投稿URL決定中の変更', () => {
     answerInput(WAKUST_URL);
     expect(savedBoard().bundles[0]).toEqual(change === 'edit' ? { ...latest, postedUrl: WAKUST_URL } : latest);
     if (change === 'url') expect(dialogError()).toMatch(/変更/);
+  });
+});
+
+
+describe('記事と一緒に保存された店舗情報', () => {
+  const profileUrl = 'https://anehime.net/therapist/75777';
+  const pending = (): VisitRecord => {
+    const base = fixtureRecord();
+    return { ...base, seriesNo: 8, basic: { ...base.basic, shopName: 'アネヒメ', shopUrl: '', therapistName: '', therapistXUrl: '', therapistProfileUrl: profileUrl } };
+  };
+  const lookupFile = (record: VisitRecord, answer: Record<string, unknown>) => ({
+    recordId: record.id, folderName: `0008-${record.id}`, error: null,
+    text: JSON.stringify([{ ref: 8, profileUrl, shopName: 'ANE HIME', shopUrl: 'https://anehime.net', therapistName: 'りこ', therapistXUrl: null, ...answer }]),
+  });
+
+  it('開いたときに空欄だけを埋め、カードにセラピスト名を出す', async () => {
+    const record = pending();
+    local.fetchLookupFiles.mockResolvedValue([lookupFile(record, {})]);
+    await start([record]);
+    await vi.waitFor(() => expect(savedVisits()[0]!.basic.therapistName).toBe('りこ'));
+    const basic = savedVisits()[0]!.basic;
+    expect(basic.shopName).toBe('アネヒメ');
+    expect(basic.shopUrl).toBe('https://anehime.net');
+    expect(basic.identityLookup?.sourceUrl).toBe(profileUrl);
+    await vi.waitFor(() => expect(card(record.id).textContent).toContain('アネヒメ — りこ'));
+  });
+
+  it('別の記録の ref は使わず、理由をボードに出す', async () => {
+    const record = pending();
+    local.fetchLookupFiles.mockResolvedValue([lookupFile(record, { ref: 3 })]);
+    await start([record]);
+    await vi.waitFor(() => expect(document.body.textContent).toMatch(/#8 の店舗情報.*#8 の結果がありません/));
+    expect(savedVisits()).toEqual([record]);
+  });
+
+  it('反映済みの記録はファイルを読み直しても変えない', async () => {
+    const record = pending();
+    const done = { ...record, basic: { ...record.basic, therapistName: '手入力', shopUrl: 'https://anehime.net', identityLookup: { sourceUrl: profileUrl, checkedAt: '2026-12-01T00:00:00.000Z', filled: [] } } };
+    local.fetchLookupFiles.mockResolvedValue([lookupFile(record, {})]);
+    await start([done]);
+    await settle();
+    expect(savedVisits()).toEqual([done]);
   });
 });

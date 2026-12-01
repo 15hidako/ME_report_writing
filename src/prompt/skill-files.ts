@@ -58,7 +58,7 @@ ${format}
 
 ## 保存(Claude Code)
 ${ARTICLE_SAVE_RULE}
-(次のファイルは、${briefItem(BRIEF_LABELS.save)}にある4ファイル)
+(次のファイルは、${briefItem(BRIEF_LABELS.save)}にある4ファイル。店舗情報の確認があるときは店舗情報JSONを加えた5ファイル)
 `;
 }
 
