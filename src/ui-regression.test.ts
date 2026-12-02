@@ -81,11 +81,14 @@ beforeEach(() => {
   vi.resetModules();
   window.localStorage.clear();
   document.body.innerHTML = '<nav><button data-tab="list">履歴</button><button data-tab="form">入力</button><button data-tab="thumb">サムネ</button></nav><main id="app"></main>';
+  // このPCの .env.local に左右されないよう、保存先は未設定(公開版と同じ)から始める
+  vi.stubEnv('VITE_ARTICLE_DIR', '');
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   document.body.innerHTML = '';
   window.localStorage.clear();
@@ -679,6 +682,8 @@ describe('起動からの画面操作', () => {
 
   describe('プロンプトのコピーとボードの段階', () => {
     const BOARD_KEY = 'me-report-writer/board/v1';
+    // 合成の回答はプロフィールURLがありHP年齢が未取得なので、保存先が未設定だと店舗情報の貼り先を案内する
+    const COPIED = 'コピーしました。返答を「店舗情報を取得」に貼ると記録にも反映されます';
     const boardStages = (): unknown => {
       const raw = window.localStorage.getItem(BOARD_KEY);
       return raw === null ? null : (JSON.parse(raw) as { stages: unknown }).stages;
@@ -706,7 +711,7 @@ describe('起動からの画面操作', () => {
       const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
       button('プロンプト').click();
       answerInput('');
-      await vi.waitFor(() => expect(document.querySelector('.toast')?.textContent).toBe('コピーしました'));
+      await vi.waitFor(() => expect(document.querySelector('.toast')?.textContent).toBe(COPIED));
       expect(copy).toHaveBeenCalledOnce();
       expect(window.localStorage.getItem(BOARD_KEY)).toBe(before);
     });
@@ -717,7 +722,7 @@ describe('起動からの画面操作', () => {
       const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
       button('プロンプト').click();
       answerInput('');
-      await vi.waitFor(() => expect(document.querySelector('.toast')?.textContent).toBe('コピーしました'));
+      await vi.waitFor(() => expect(document.querySelector('.toast')?.textContent).toBe(COPIED));
       expect(copy).toHaveBeenCalledOnce();
       expect(boardStages()).toEqual({});
     });
@@ -752,7 +757,7 @@ describe('起動からの画面操作', () => {
       answerInput('');
       await vi.waitFor(() => expect(document.querySelectorAll('.toast')).toHaveLength(2));
       const messages = [...document.querySelectorAll('.toast')].map((item) => item.textContent);
-      expect(messages[0]).toBe('コピーしました');
+      expect(messages[0]).toBe(COPIED);
       expect(messages[1]).toContain('ボードの読み込みに失敗しました');
       expect(copy).toHaveBeenCalledOnce();
       expect(window.localStorage.getItem(BOARD_KEY)).toBe('{');
