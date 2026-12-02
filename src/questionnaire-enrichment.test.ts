@@ -34,7 +34,7 @@ function candidate(root: HTMLElement, id: string, within?: string): HTMLButtonEl
 }
 
 function note(root: HTMLElement, key: string): HTMLInputElement {
-  const input = root.querySelector<HTMLInputElement>(`textarea[name="note_${key}"]`);
+  const input = root.querySelector<HTMLInputElement>(`input[name="note_${key}"]`);
   expect(input).not.toBeNull();
   return input!;
 }
@@ -448,7 +448,7 @@ describe('Dの段階別候補', () => {
 });
 
 it.each([
-  { id: 'conversation_style_03', selector: 'textarea[name="note_service"]', phrase: '話しやすかった' },
+  { id: 'conversation_style_03', selector: 'input[name="note_service"]', phrase: '話しやすかった' },
   { id: 'value_03', selector: 'textarea[name="downside"]', phrase: '内容に対して割高に感じた' },
 ])('候補 $id の追記だけでも新規入力への切替前に破棄確認する', async ({ id, selector, phrase }) => {
   vi.resetModules();

@@ -171,7 +171,7 @@ input:focus, textarea:focus, select:focus {
 }
 .rating-row:last-of-type { border-bottom: 0; }
 .rating-row .rating-label { font-size: 14px; font-weight: 600; }
-.rating-row input, .rating-row textarea { grid-column: 1 / -1; }
+.rating-row input { grid-column: 1 / -1; }
 .stars { display: flex; gap: 2px; }
 .stars button.star {
   background: none;
@@ -228,7 +228,7 @@ details.sec .candidate-details > summary {
 .selection-order li { max-width: 100%; overflow-wrap: anywhere; }
 .selection-order li::marker { color: var(--ink-faint); }
 #visit-form .rating-row { grid-template-columns: minmax(0, 110px) minmax(0, 1fr); }
-#visit-form .rating-row input, #visit-form .rating-row textarea { min-width: 0; }
+#visit-form .rating-row input { min-width: 0; }
 #visit-form .chip { min-height: 44px; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
 #visit-form .stars button.star { min-height: 44px; }
 #visit-form button:focus-visible, #visit-form summary:focus-visible {

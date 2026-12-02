@@ -89,7 +89,7 @@ function optionItem(index: number, option?: VisitOption): string {
     </select></label>
     ${variantSelect(index, option?.variants?.length)}
     <fieldset class="option-single">
-      ${textarea(`optionDetail_${index}`, `${label} 内容`, option?.detail ?? '', '衣装の内容、追加内容など')}
+      ${input(`optionDetail_${index}`, `${label} 内容`, option?.detail ?? '', '衣装の内容、追加内容など')}
       ${feeInput(`optionPrice_${index}`, `${label} 価格`, option?.price)}
     </fieldset>
     <div class="option-variants">${option?.variants?.map((variant, k) => variantRow(index, k, variant)).join('') ?? ''}</div>
@@ -160,7 +160,7 @@ export function renderForm(record: VisitRecord | null, revisitOf: VisitRecord | 
     .map((k) => `<div class="rating-row">
       <span class="rating-label">${RATING_LABELS[k]}</span>
       ${starWidget(k, record?.ratings[k].stars ?? 3)}
-      <textarea name="note_${k}" rows="2" aria-label="${RATING_LABELS[k]}の評価理由" placeholder="★の理由">${esc(record?.ratings[k].note ?? '')}</textarea>
+      <input name="note_${k}" aria-label="${RATING_LABELS[k]}の評価理由" placeholder="★の理由を一言" value="${esc(record?.ratings[k].note ?? '')}" />
       ${renderNoteSuggestions(k)}
     </div>`).join('');
 

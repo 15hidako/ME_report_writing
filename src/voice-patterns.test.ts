@@ -28,9 +28,9 @@ describe('臨場感素材', () => {
   it('会話の話題は新規では未選択で、セリフ欄には何も補わない', () => {
     const root = mountVoice(undefined);
     expect(chipValues(root, 'speechTopics')).toEqual([]);
-    expect(root.querySelector<HTMLInputElement>('textarea[name="herLine1"]')?.value).toBe('');
-    expect(root.querySelector<HTMLInputElement>('textarea[name="herLine2"]')?.value).toBe('');
-    expect(root.querySelector<HTMLInputElement>('textarea[name="herLine3"]')?.value).toBe('');
+    expect(root.querySelector<HTMLInputElement>('input[name="herLine1"]')?.value).toBe('');
+    expect(root.querySelector<HTMLInputElement>('input[name="herLine2"]')?.value).toBe('');
+    expect(root.querySelector<HTMLInputElement>('input[name="herLine3"]')?.value).toBe('');
   });
 
   it('保存済みの話題と実際のセリフ・心の声・フックを復元する', () => {
@@ -43,17 +43,17 @@ describe('臨場感素材', () => {
     };
     const root = mountVoice(voice);
     expect(chipValues(root, 'speechTopics')).toEqual(['welcome', 'conversation']);
-    expect(root.querySelector('details:has(textarea[name="herLine1"])')?.hasAttribute('open')).toBe(true);
-    expect(root.querySelector<HTMLInputElement>('textarea[name="herLine1"]')?.value).toBe('本人が覚えている発言');
-    expect(root.querySelector<HTMLInputElement>('textarea[name="herLine2"]')?.value).toBe('続きの発言');
-    expect(root.querySelector<HTMLInputElement>('textarea[name="inner1"]')?.value).toBe('自分の感想');
+    expect(root.querySelector('details:has(input[name="herLine1"])')?.hasAttribute('open')).toBe(true);
+    expect(root.querySelector<HTMLInputElement>('input[name="herLine1"]')?.value).toBe('本人が覚えている発言');
+    expect(root.querySelector<HTMLInputElement>('input[name="herLine2"]')?.value).toBe('続きの発言');
+    expect(root.querySelector<HTMLInputElement>('input[name="inner1"]')?.value).toBe('自分の感想');
     expect(root.querySelector<HTMLInputElement>('input[name="titleHook"]')?.value).toBe('自分の見出し');
   });
 
   it('候補は手動入力を残して追記し、重複を避けて入力イベントを発火する', () => {
     const root = mountVoice(undefined);
     bindNoteSuggestions(root);
-    const field = root.querySelector<HTMLInputElement>('textarea[name="inner1"]')!;
+    const field = root.querySelector<HTMLInputElement>('input[name="inner1"]')!;
     const candidate = root.querySelector<HTMLButtonElement>('button.note-action[data-note-target="inner1"]')!;
     field.value = '元の感想';
     const onInput = vi.fn();
@@ -65,7 +65,7 @@ describe('臨場感素材', () => {
     candidate.click();
     expect(field.value).toBe(`元の感想 ／ ${candidate.dataset.phrase}`);
     expect(onInput).toHaveBeenCalledOnce();
-    expect(root.querySelector<HTMLInputElement>('textarea[name="herLine1"]')?.value).toBe('');
+    expect(root.querySelector<HTMLInputElement>('input[name="herLine1"]')?.value).toBe('');
   });
 
   it('話題チップは通常のボタンとして選択でき、セリフ入力は変えない', () => {
@@ -78,7 +78,7 @@ describe('臨場感素材', () => {
     expect(chipValues(root, 'speechTopics')).toEqual(['preference_check']);
     expect(topic.getAttribute('aria-pressed')).toBe('true');
     expect(onChange).toHaveBeenCalledOnce();
-    expect(root.querySelector<HTMLInputElement>('textarea[name="herLine1"]')?.value).toBe('');
+    expect(root.querySelector<HTMLInputElement>('input[name="herLine1"]')?.value).toBe('');
   });
 
   it('選んだ話題をフォームから保存し、JSON取込後も保持する', () => {
